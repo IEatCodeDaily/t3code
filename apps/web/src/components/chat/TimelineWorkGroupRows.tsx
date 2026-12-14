@@ -45,6 +45,8 @@ import {
 } from "./timelineRowContext";
 import { ProviderStartingIcon } from "./ProviderStartingIcon";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import { WorkingAnimationGutterButton } from "./WorkingAnimation";
+import { useClientSettings } from "~/hooks/useSettings";
 import {
   failedToolIconClassName,
   toolIconAcceptsTint,
@@ -78,18 +80,39 @@ export const WorkGroupSection = memo(function WorkGroupSection({
   isExpandedToolGroup: boolean;
   displayLabel?: string | undefined;
 }) {
-  const { workspaceRoot, routeThreadKey } = use(TimelineRowCtx);
+  const { workspaceRoot, routeThreadKey, onCustomizeWorkingAnimation } = use(TimelineRowCtx);
+  const { activeExpandedWorkRowId } = use(TimelineRowActivityCtx);
+  const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
+  const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
+  const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
+  const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
   const gt = useGT();
   const nonEmptyEntries = groupedEntries.filter(
     (entry) => entry.itemType !== "reasoning" || workEntryIsVisibleInGroup(entry),
   );
 
   if (nonEmptyEntries.length === 0) return null;
+  const showExpandedGutterAnimation =
+    isExpandedToolGroup && activeExpandedWorkRowId === anchorKey && workingAnimation !== "none";
   if (isExpandedToolGroup && nonEmptyEntries.every((entry) => entry.itemType === "reasoning")) {
-    return <ReasoningTraceContent entries={nonEmptyEntries} />;
+    const content = <ReasoningTraceContent entries={nonEmptyEntries} />;
+    if (!showExpandedGutterAnimation) return content;
+    return (
+      <div className="relative flex w-full max-w-full items-end gap-1.5 sm:block">
+        <WorkingAnimationGutterButton
+          style={workingAnimation}
+          color={workingAnimationColor}
+          size={workingAnimationSize}
+          custom={workingAnimationCustom}
+          align="bottom"
+          onClick={onCustomizeWorkingAnimation}
+        />
+        <div className="min-w-0 flex-1">{content}</div>
+      </div>
+    );
   }
   if (isExpandedToolGroup) {
-    return (
+    const content = (
       <ExpandedWorkGroupEntries
         key={`${routeThreadKey}:${anchorKey}`}
         anchorKey={anchorKey}
@@ -97,6 +120,20 @@ export const WorkGroupSection = memo(function WorkGroupSection({
         groupedEntries={groupedEntries}
         workspaceRoot={workspaceRoot}
       />
+    );
+    if (!showExpandedGutterAnimation) return content;
+    return (
+      <div className="relative flex w-full max-w-full items-end gap-1.5 sm:block">
+        <WorkingAnimationGutterButton
+          style={workingAnimation}
+          color={workingAnimationColor}
+          size={workingAnimationSize}
+          custom={workingAnimationCustom}
+          align="bottom"
+          onClick={onCustomizeWorkingAnimation}
+        />
+        <div className="min-w-0 flex-1">{content}</div>
+      </div>
     );
   }
 
@@ -392,11 +429,16 @@ export function WorkDisclosure({
 }
 
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
-  const { onToggleWorkGroup } = use(TimelineRowCtx);
+  const { onToggleWorkGroup, onCustomizeWorkingAnimation } = use(TimelineRowCtx);
   const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =
     use(TimelineRowActivityCtx);
+  const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
+  const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
+  const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
+  const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
   const compacting = row.compacting === true || isCompacting;
   const shimmer = isPreparingWorktree || compacting;
+  const showGutterAnimation = shimmer && workingAnimation !== "none";
   const label = isPreparingWorktree ? (
     <T>Setting up worktree…</T>
   ) : compacting ? (
@@ -413,10 +455,20 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     <div className="border-b border-border/60 pb-2 pt-1">
       <div
         className={cn(
-          "flex min-w-0 gap-2 text-sm leading-relaxed text-muted-foreground tabular-nums",
-          agents ? "min-h-6 items-center" : "h-6 items-baseline px-1",
+          "relative flex min-w-0 gap-2 text-sm leading-relaxed text-muted-foreground tabular-nums",
+          agents || showGutterAnimation ? "min-h-6 items-center" : "h-6 items-baseline px-1",
+          !agents && showGutterAnimation && "px-1",
         )}
       >
+        {showGutterAnimation ? (
+          <WorkingAnimationGutterButton
+            style={workingAnimation}
+            color={workingAnimationColor}
+            size={workingAnimationSize}
+            custom={workingAnimationCustom}
+            onClick={onCustomizeWorkingAnimation}
+          />
+        ) : null}
         {agents ? (
           <WorkDisclosure
             label={label}
@@ -499,6 +551,10 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
   const m = useMessages();
+  const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
+  const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
+  const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
+  const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
   const {
     isCompacting,
     isPreparingWorktree,
@@ -509,6 +565,7 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   if (isPreparingWorktree || isCompacting) return <WorkLogRow label="" />;
   // A failed group keeps this disclosure while an approval waits, but nothing is thinking then.
   const live = ctx.pendingApprovals.size === 0;
+  const showGutterAnimation = live && workingAnimation !== "none";
   const activity = (
     <LiveActivityRow
       label={
@@ -532,16 +589,31 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
     />
   );
   const { groupId } = row;
-  if (groupId === undefined) return activity;
+  const content =
+    groupId === undefined ? (
+      activity
+    ) : (
+      <button
+        type="button"
+        className="group/live-work flex min-h-6 w-full max-w-full cursor-pointer items-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+        aria-expanded={row.expanded === true}
+        onClick={() => ctx.onToggleWorkGroup(groupId, row.id)}
+      >
+        {activity}
+      </button>
+    );
+  if (!showGutterAnimation) return content;
   return (
-    <button
-      type="button"
-      className="group/live-work flex min-h-6 w-full max-w-full cursor-pointer items-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-      aria-expanded={row.expanded === true}
-      onClick={() => ctx.onToggleWorkGroup(groupId, row.id)}
-    >
-      {activity}
-    </button>
+    <div className="relative flex min-h-6 w-full max-w-full items-center gap-1.5 sm:block">
+      <WorkingAnimationGutterButton
+        style={workingAnimation}
+        color={workingAnimationColor}
+        size={workingAnimationSize}
+        custom={workingAnimationCustom}
+        onClick={ctx.onCustomizeWorkingAnimation}
+      />
+      <div className="min-w-0 flex-1">{content}</div>
+    </div>
   );
 }
 
@@ -675,6 +747,10 @@ export function LiveWorkEntryTimelineRow({
   const serverIcon = useMcpServerIcon(row.entry.toolSource?.key);
   const gt = useGT();
   const m = useMessages();
+  const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
+  const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
+  const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
+  const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
   const threadTarget = useThreadReadTarget(
     row.entry,
     ctx.activeThreadEnvironmentId,
@@ -689,13 +765,14 @@ export function LiveWorkEntryTimelineRow({
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
 
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
+  const showGutterAnimation = row.active && !row.expanded && !failed && workingAnimation !== "none";
   const thoughtLine =
     row.thought && !row.expanded
       ? liveThoughtLine(sliceThoughtPreviewSource(row.thought.detail ?? ""))
       : "";
   const thoughtIsStatus = thoughtLine !== "" && row.entry === row.thought;
 
-  return (
+  const button = (
     <button
       type="button"
       className={cn(
@@ -768,6 +845,21 @@ export function LiveWorkEntryTimelineRow({
         active={row.active}
       />
     </button>
+  );
+
+  if (!showGutterAnimation) return button;
+  return (
+    <div className="relative flex w-full max-w-full items-end gap-1.5 sm:block">
+      <WorkingAnimationGutterButton
+        style={workingAnimation}
+        color={workingAnimationColor}
+        size={workingAnimationSize}
+        custom={workingAnimationCustom}
+        align="bottom"
+        onClick={ctx.onCustomizeWorkingAnimation}
+      />
+      <div className="min-w-0 flex-1">{button}</div>
+    </div>
   );
 }
 

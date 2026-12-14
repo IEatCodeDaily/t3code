@@ -108,6 +108,7 @@ export interface TimelineRowSharedState {
   onRetryWorkspacePreparation: ((runId: RunId) => void) | null;
   onWorktreeSetupWorkLocally: (() => void) | null;
   onOpenWorktreeSetupTerminal: ((terminalId: string) => void) | null;
+  onCustomizeWorkingAnimation?: () => void;
   workGroupViewState: WorkGroupViewState;
 }
 
@@ -122,6 +123,7 @@ export interface TimelineRowActivityState {
   latestRunId: RunId | null;
   backgroundWorktreeSetup: WorktreeSetupSnapshot | null;
   liveAnswerPreview: string | null;
+  activeExpandedWorkRowId: string | null;
 }
 
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
