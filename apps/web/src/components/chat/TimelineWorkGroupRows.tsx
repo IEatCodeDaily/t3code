@@ -433,9 +433,14 @@ export function WorkDisclosure({
 }
 
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
-  const { onToggleWorkGroup, onCustomizeWorkingAnimation } = use(TimelineRowCtx);
-  const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup, workingAnimationInGutter } =
-    use(TimelineRowActivityCtx);
+  const { onToggleWorkGroup, onCustomizeWorkingAnimation, pendingApprovals } = use(TimelineRowCtx);
+  const {
+    isCompacting,
+    isPreparingWorktree,
+    backgroundWorktreeSetup,
+    workingAnimationInGutter,
+    workingAnimationInline,
+  } = use(TimelineRowActivityCtx);
   const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
   const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
   const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
@@ -443,7 +448,10 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   const compacting = row.compacting === true || isCompacting;
   const shimmer = isPreparingWorktree || compacting;
   const showGutterAnimation = shimmer && workingAnimationInGutter && workingAnimation !== "none";
-  const gutterMinHeight = showGutterAnimation
+  const showInlineAnimation =
+    workingAnimationInline && workingAnimation !== "none" && pendingApprovals.size === 0;
+  const showAnimation = showGutterAnimation || showInlineAnimation;
+  const animationMinHeight = showAnimation
     ? { minHeight: workingAnimationButtonSizePx(workingAnimationSize) }
     : undefined;
   const label = isPreparingWorktree ? (
@@ -461,19 +469,21 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   return (
     <div className="border-b border-border/60 pb-2 pt-1">
       <div
-        style={gutterMinHeight}
+        style={animationMinHeight}
         className={cn(
-          "relative flex min-w-0 gap-2 text-sm leading-relaxed text-muted-foreground tabular-nums",
-          agents || showGutterAnimation ? "min-h-6 items-center" : "h-6 items-baseline px-1",
+          "relative flex min-w-0 text-sm leading-relaxed text-muted-foreground tabular-nums",
+          showInlineAnimation ? "gap-1.5" : "gap-2",
+          agents || showAnimation ? "min-h-6 items-center" : "h-6 items-baseline px-1",
           !agents && showGutterAnimation && "px-1",
         )}
       >
-        {showGutterAnimation ? (
+        {showAnimation ? (
           <WorkingAnimationGutterButton
             style={workingAnimation}
             color={workingAnimationColor}
             size={workingAnimationSize}
             custom={workingAnimationCustom}
+            placement={showGutterAnimation ? "gutter" : "inline"}
             onClick={onCustomizeWorkingAnimation}
           />
         ) : null}

@@ -1219,7 +1219,7 @@ export function WorkingAnimationGutterButton({
   custom: WorkingAnimationCustomSource | null;
   onClick: (() => void) | undefined;
   align?: "center" | "bottom";
-  placement?: "gutter" | "below";
+  placement?: "gutter" | "inline";
 }) {
   const gt = useGT();
   const sizePx = clampSizePx(size);

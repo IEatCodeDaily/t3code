@@ -1545,22 +1545,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const workingAnimationFitsLeftGutter =
     timelineSideGutterPx !== null &&
     timelineSideGutterPx >= workingAnimationButtonSizePx(workingAnimationSize) + 14;
-  // Keep the fallback in the measured row so resize pinning includes its height.
-  const belowAnimationRowId =
-    timelineSideGutterPx !== null &&
-    workingAnimation !== "none" &&
-    !workingAnimationFitsLeftGutter &&
-    pendingApprovalsByRequestId.size === 0
-      ? rows.findLast(
-          (row) =>
-            (row.kind === "working" &&
-              (row.compacting === true || compactionAwaitingRow || isPreparingWorktree)) ||
-            (row.kind === "thinking" && !isPreparingWorktree && !compactionAwaitingRow) ||
-            (row.kind === "work-live" && row.active && !row.expanded) ||
-            activeExpandedWorkRowIds.has(row.id) ||
-            (row.kind === "context-compaction" && row.active),
-        )?.id
-      : undefined;
+  // When the pane is too narrow for a left gutter (e.g. expanded right panel), show inline on the Working header.
+  const workingAnimationInline = timelineSideGutterPx !== null && !workingAnimationFitsLeftGutter;
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1575,6 +1561,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
     activeExpandedWorkRowIds,
     workingAnimationInGutter: workingAnimationFitsLeftGutter,
+    workingAnimationInline,
   };
   // Mounted in both the empty and filled timeline so a thread's first turn
   // starts from a baseline instead of a fresh, silent region.
@@ -1837,28 +1824,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
           <AudioPreviewUnmountContext value={onAudioUnmount}>
             <TimelineRowContent row={item} />
           </AudioPreviewUnmountContext>
-          {workingAnimation !== "none" && item.id === belowAnimationRowId ? (
-            <div className="pt-1.5">
-              <WorkingAnimationGutterButton
-                style={workingAnimation}
-                color={workingAnimationColor}
-                size={workingAnimationSize}
-                custom={workingAnimationCustom}
-                placement="below"
-                onClick={handleCustomizeWorkingAnimation}
-              />
-            </div>
-          ) : null}
         </div>
       </div>
     </TimelineRowCtx>
   );
   const listExtraData = {
-    belowAnimationRowId,
-    workingAnimation,
-    workingAnimationSize,
-    workingAnimationColor,
-    workingAnimationCustom,
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
@@ -2310,13 +2280,15 @@ function ContextCompactionTimelineRow({
 }) {
   const gt = useGT();
   const ctx = use(TimelineRowCtx);
-  const { workingAnimationInGutter } = use(TimelineRowActivityCtx);
+  const { workingAnimationInGutter, workingAnimationInline } = use(TimelineRowActivityCtx);
   const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
   const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
   const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
   const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
   const showGutterAnimation = row.active && workingAnimationInGutter && workingAnimation !== "none";
-  const gutterMinHeight = showGutterAnimation
+  const showInlineAnimation = row.active && workingAnimationInline && workingAnimation !== "none";
+  const showAnimation = showGutterAnimation || showInlineAnimation;
+  const animationMinHeight = showAnimation
     ? { minHeight: workingAnimationButtonSizePx(workingAnimationSize) }
     : undefined;
   const label =
@@ -2378,15 +2350,16 @@ function ContextCompactionTimelineRow({
     <div
       role="separator"
       aria-label={row.failure ? `${label}: ${row.failure}` : label}
-      style={gutterMinHeight}
-      className="relative flex items-center py-1"
+      style={animationMinHeight}
+      className={cn("relative flex items-center py-1", showInlineAnimation && "gap-1.5")}
     >
-      {showGutterAnimation ? (
+      {showAnimation ? (
         <WorkingAnimationGutterButton
           style={workingAnimation}
           color={workingAnimationColor}
           size={workingAnimationSize}
           custom={workingAnimationCustom}
+          placement={showGutterAnimation ? "gutter" : "inline"}
           onClick={ctx.onCustomizeWorkingAnimation}
         />
       ) : null}

@@ -125,6 +125,7 @@ export interface TimelineRowActivityState {
   liveAnswerPreview: string | null;
   activeExpandedWorkRowIds: ReadonlySet<string>;
   workingAnimationInGutter: boolean;
+  workingAnimationInline: boolean;
 }
 
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
