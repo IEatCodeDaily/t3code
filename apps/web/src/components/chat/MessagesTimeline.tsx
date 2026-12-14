@@ -138,6 +138,7 @@ import {
 } from "./timelineRowContext";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
+import { WorkingAnimationModal } from "./WorkingAnimation";
 import {
   WorkGroupSection,
   WorkingTimelineRow,
@@ -171,7 +172,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
-import { useClientSettings } from "../../hooks/useSettings";
+import { persistClientSettingsPatch, useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
@@ -289,6 +290,7 @@ interface MessagesTimelineProps {
   onRetryWorkspacePreparation?: (runId: RunId) => void;
   onWorktreeSetupWorkLocally?: () => void;
   onOpenWorktreeSetupTerminal?: (terminalId: string) => void;
+  onCustomizeWorkingAnimation?: () => void;
   isPreparingWorktree?: boolean;
   isCompacting?: boolean;
   awaitingUser?: "approval" | "input" | null;
@@ -429,6 +431,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   onRetryWorkspacePreparation,
   onWorktreeSetupWorkLocally,
   onOpenWorktreeSetupTerminal,
+  onCustomizeWorkingAnimation: onCustomizeWorkingAnimationProp,
   isPreparingWorktree = false,
   isCompacting = false,
   awaitingUser = null,
@@ -533,6 +536,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
     () => new Map(),
   );
   const [fullscreenAppRowId, setFullscreenAppRowId] = useState<string | null>(null);
+  const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
+  const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
+  const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
+  const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
+  const [workingAnimationModalOpen, setWorkingAnimationModalOpen] = useState(false);
+  const handleCustomizeWorkingAnimation = useStableCallback(() => {
+    if (onCustomizeWorkingAnimationProp) {
+      onCustomizeWorkingAnimationProp();
+      return;
+    }
+    setWorkingAnimationModalOpen(true);
+  });
   let paintedExpandedRunIds = expandedRunIds;
   let paintedExpandedWorkGroupIds = expandedWorkGroupIds;
   let paintedExpandedAttemptIds = expandedAttemptIds;
@@ -1494,6 +1509,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onRetryWorkspacePreparation: onRetryWorkspacePreparation ?? null,
     onWorktreeSetupWorkLocally: onWorktreeSetupWorkLocally ?? null,
     onOpenWorktreeSetupTerminal: onOpenWorktreeSetupTerminal ?? null,
+    onCustomizeWorkingAnimation: handleCustomizeWorkingAnimation,
     workGroupViewState,
   };
   const compactionAwaitingRow =
@@ -1510,6 +1526,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     latestRun?.startedAt != null
       ? worktreeSetup
       : null;
+  const activeExpandedLiveRow = rows.find(
+    (row) => row.kind === "work-live" && row.active && row.expanded,
+  );
+  const activeExpandedWorkRowId =
+    activeExpandedLiveRow && activeExpandedLiveRow.kind === "work-live"
+      ? `${activeExpandedLiveRow.groupId}:details`
+      : null;
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1522,6 +1545,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     latestRunId: latestRun?.runId ?? null,
     liveAnswerPreview:
       isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
+    activeExpandedWorkRowId,
   };
   // Mounted in both the empty and filled timeline so a thread's first turn
   // starts from a baseline instead of a fresh, silent region.
@@ -1768,8 +1792,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
       >
         <div
           ref={observeLaneWidth}
-          // An HTML preview can run wider than this lane, which stays the chat column's width.
-          className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
+          // HTML previews run wider than the lane; live working rows hang their animation in the left gutter.
+          className={cn(
+            "chat-content-lane",
+            item.kind !== "html-render" &&
+              item.kind !== "thinking" &&
+              item.kind !== "work-live" &&
+              item.kind !== "working" &&
+              item.id !== activeExpandedWorkRowId &&
+              "overflow-x-clip",
+          )}
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
@@ -1942,6 +1974,21 @@ const ConversationTimeline = memo(function ConversationTimeline({
           </TooltipScrollDismissArea>
         </TimelineRowActivityCtx>
       </MarkdownFindContext>
+      {onCustomizeWorkingAnimationProp ? null : (
+        <WorkingAnimationModal
+          open={workingAnimationModalOpen}
+          onOpenChange={setWorkingAnimationModalOpen}
+          config={{
+            style: workingAnimation,
+            color: workingAnimationColor,
+            size: workingAnimationSize,
+            custom: workingAnimationCustom,
+          }}
+          onUpdate={(patch) => {
+            void persistClientSettingsPatch(patch);
+          }}
+        />
+      )}
     </TooltipProvider>
   );
 });
