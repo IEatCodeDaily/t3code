@@ -1200,6 +1200,10 @@ export function WorkingAnimationModal({
   );
 }
 
+export function workingAnimationButtonSizePx(size: WorkingAnimationSize): number {
+  return Math.max(24, clampSizePx(size) + 6);
+}
+
 export function WorkingAnimationGutterButton({
   style,
   color,
@@ -1207,6 +1211,7 @@ export function WorkingAnimationGutterButton({
   custom,
   onClick,
   align = "center",
+  placement = "gutter",
 }: {
   style: ActiveWorkingAnimationStyle;
   color: string;
@@ -1214,10 +1219,11 @@ export function WorkingAnimationGutterButton({
   custom: WorkingAnimationCustomSource | null;
   onClick: (() => void) | undefined;
   align?: "center" | "bottom";
+  placement?: "gutter" | "below";
 }) {
   const gt = useGT();
   const sizePx = clampSizePx(size);
-  const buttonPx = Math.max(24, sizePx + 6);
+  const buttonPx = workingAnimationButtonSizePx(sizePx);
 
   return (
     <SharedTooltipTrigger
@@ -1226,14 +1232,16 @@ export function WorkingAnimationGutterButton({
         <button
           type="button"
           data-testid="working-animation-indicator"
+          data-working-animation-placement={placement}
           onClick={onClick}
           style={{ width: buttonPx, height: buttonPx }}
           aria-label={gt`Agent is working. Click to customize or hide the working animation.`}
           className={cn(
-            // Hang strictly in the 3rem timeline gutter on sm+ so text never indents at any width.
-            "hidden shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-            "sm:absolute sm:end-full sm:me-1.5 sm:flex",
-            align === "bottom" ? "sm:bottom-0" : "sm:top-1/2 sm:-translate-y-1/2",
+            "flex shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+            placement === "gutter" && [
+              "absolute end-full me-1.5",
+              align === "bottom" ? "bottom-0" : "top-1/2 -translate-y-1/2",
+            ],
           )}
         />
       }

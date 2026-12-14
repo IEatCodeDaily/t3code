@@ -138,7 +138,11 @@ import {
 } from "./timelineRowContext";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
-import { WorkingAnimationGutterButton, WorkingAnimationModal } from "./WorkingAnimation";
+import {
+  WorkingAnimationGutterButton,
+  WorkingAnimationModal,
+  workingAnimationButtonSizePx,
+} from "./WorkingAnimation";
 import {
   WorkGroupSection,
   WorkingTimelineRow,
@@ -964,6 +968,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setFindListReady(true);
   };
   const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] = useState(false);
+  const [timelineSideGutterPx, setTimelineSideGutterPx] = useState<number | null>(null);
   // Every full-screen viewer reports false when it unmounts, so a row that leaves the list
   // while full screen releases its pin too.
   const onAppFullscreenChange = (rowId: string, fullscreen: boolean) => {
@@ -1332,6 +1337,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setMinimapHasPersistentGutter((current) =>
       current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
     );
+    const nextSideGutterPx = Math.max(0, Math.floor(sideGutter));
+    setTimelineSideGutterPx((current) =>
+      current === nextSideGutterPx ? current : nextSideGutterPx,
+    );
     const nextHitStrip = resolveTimelineMinimapHitStrip(sideGutter);
     setMinimapHitStrip((current) =>
       current.left === nextHitStrip.left && current.width === nextHitStrip.width
@@ -1532,6 +1541,26 @@ const ConversationTimeline = memo(function ConversationTimeline({
       activeExpandedWorkRowIds.add(`${row.groupId}:details`);
     }
   }
+  // Hang in the left gutter only when the pane actually has room for the button + 6px gap + 8px edge margin.
+  const workingAnimationFitsLeftGutter =
+    timelineSideGutterPx !== null &&
+    timelineSideGutterPx >= workingAnimationButtonSizePx(workingAnimationSize) + 14;
+  // Keep the fallback in the measured row so resize pinning includes its height.
+  const belowAnimationRowId =
+    timelineSideGutterPx !== null &&
+    workingAnimation !== "none" &&
+    !workingAnimationFitsLeftGutter &&
+    pendingApprovalsByRequestId.size === 0
+      ? rows.findLast(
+          (row) =>
+            (row.kind === "working" &&
+              (row.compacting === true || compactionAwaitingRow || isPreparingWorktree)) ||
+            (row.kind === "thinking" && !isPreparingWorktree && !compactionAwaitingRow) ||
+            (row.kind === "work-live" && row.active && !row.expanded) ||
+            activeExpandedWorkRowIds.has(row.id) ||
+            (row.kind === "context-compaction" && row.active),
+        )?.id
+      : undefined;
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1545,6 +1574,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     liveAnswerPreview:
       isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
     activeExpandedWorkRowIds,
+    workingAnimationInGutter: workingAnimationFitsLeftGutter,
   };
   // Mounted in both the empty and filled timeline so a thread's first turn
   // starts from a baseline instead of a fresh, silent region.
@@ -1807,11 +1837,28 @@ const ConversationTimeline = memo(function ConversationTimeline({
           <AudioPreviewUnmountContext value={onAudioUnmount}>
             <TimelineRowContent row={item} />
           </AudioPreviewUnmountContext>
+          {workingAnimation !== "none" && item.id === belowAnimationRowId ? (
+            <div className="pt-1.5">
+              <WorkingAnimationGutterButton
+                style={workingAnimation}
+                color={workingAnimationColor}
+                size={workingAnimationSize}
+                custom={workingAnimationCustom}
+                placement="below"
+                onClick={handleCustomizeWorkingAnimation}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
     </TimelineRowCtx>
   );
   const listExtraData = {
+    belowAnimationRowId,
+    workingAnimation,
+    workingAnimationSize,
+    workingAnimationColor,
+    workingAnimationCustom,
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,
@@ -2263,11 +2310,15 @@ function ContextCompactionTimelineRow({
 }) {
   const gt = useGT();
   const ctx = use(TimelineRowCtx);
+  const { workingAnimationInGutter } = use(TimelineRowActivityCtx);
   const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
   const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
   const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
   const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
-  const showGutterAnimation = row.active && workingAnimation !== "none";
+  const showGutterAnimation = row.active && workingAnimationInGutter && workingAnimation !== "none";
+  const gutterMinHeight = showGutterAnimation
+    ? { minHeight: workingAnimationButtonSizePx(workingAnimationSize) }
+    : undefined;
   const label =
     row.title && row.compacted
       ? row.tokenCounts
@@ -2327,7 +2378,8 @@ function ContextCompactionTimelineRow({
     <div
       role="separator"
       aria-label={row.failure ? `${label}: ${row.failure}` : label}
-      className="relative py-1"
+      style={gutterMinHeight}
+      className="relative flex items-center py-1"
     >
       {showGutterAnimation ? (
         <WorkingAnimationGutterButton
