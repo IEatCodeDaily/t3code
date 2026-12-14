@@ -81,7 +81,7 @@ export const WorkGroupSection = memo(function WorkGroupSection({
   displayLabel?: string | undefined;
 }) {
   const { workspaceRoot, routeThreadKey, onCustomizeWorkingAnimation } = use(TimelineRowCtx);
-  const { activeExpandedWorkRowId } = use(TimelineRowActivityCtx);
+  const { activeExpandedWorkRowIds } = use(TimelineRowActivityCtx);
   const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
   const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
   const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
@@ -93,46 +93,44 @@ export const WorkGroupSection = memo(function WorkGroupSection({
 
   if (nonEmptyEntries.length === 0) return null;
   const showExpandedGutterAnimation =
-    isExpandedToolGroup && activeExpandedWorkRowId === anchorKey && workingAnimation !== "none";
+    isExpandedToolGroup && activeExpandedWorkRowIds.has(anchorKey) && workingAnimation !== "none";
   if (isExpandedToolGroup && nonEmptyEntries.every((entry) => entry.itemType === "reasoning")) {
-    const content = <ReasoningTraceContent entries={nonEmptyEntries} />;
-    if (!showExpandedGutterAnimation) return content;
     return (
-      <div className="relative flex w-full max-w-full items-end gap-1.5 sm:block">
-        <WorkingAnimationGutterButton
-          style={workingAnimation}
-          color={workingAnimationColor}
-          size={workingAnimationSize}
-          custom={workingAnimationCustom}
-          align="bottom"
-          onClick={onCustomizeWorkingAnimation}
-        />
-        <div className="min-w-0 flex-1">{content}</div>
+      <div className="relative w-full max-w-full">
+        {showExpandedGutterAnimation ? (
+          <WorkingAnimationGutterButton
+            style={workingAnimation}
+            color={workingAnimationColor}
+            size={workingAnimationSize}
+            custom={workingAnimationCustom}
+            align="bottom"
+            onClick={onCustomizeWorkingAnimation}
+          />
+        ) : null}
+        <ReasoningTraceContent entries={nonEmptyEntries} />
       </div>
     );
   }
   if (isExpandedToolGroup) {
-    const content = (
-      <ExpandedWorkGroupEntries
-        key={`${routeThreadKey}:${anchorKey}`}
-        anchorKey={anchorKey}
-        entries={nonEmptyEntries}
-        groupedEntries={groupedEntries}
-        workspaceRoot={workspaceRoot}
-      />
-    );
-    if (!showExpandedGutterAnimation) return content;
     return (
-      <div className="relative flex w-full max-w-full items-end gap-1.5 sm:block">
-        <WorkingAnimationGutterButton
-          style={workingAnimation}
-          color={workingAnimationColor}
-          size={workingAnimationSize}
-          custom={workingAnimationCustom}
-          align="bottom"
-          onClick={onCustomizeWorkingAnimation}
+      <div className="relative w-full max-w-full">
+        {showExpandedGutterAnimation ? (
+          <WorkingAnimationGutterButton
+            style={workingAnimation}
+            color={workingAnimationColor}
+            size={workingAnimationSize}
+            custom={workingAnimationCustom}
+            align="bottom"
+            onClick={onCustomizeWorkingAnimation}
+          />
+        ) : null}
+        <ExpandedWorkGroupEntries
+          key={`${routeThreadKey}:${anchorKey}`}
+          anchorKey={anchorKey}
+          entries={nonEmptyEntries}
+          groupedEntries={groupedEntries}
+          workspaceRoot={workspaceRoot}
         />
-        <div className="min-w-0 flex-1">{content}</div>
       </div>
     );
   }
@@ -456,8 +454,7 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
       <div
         className={cn(
           "relative flex min-w-0 gap-2 text-sm leading-relaxed text-muted-foreground tabular-nums",
-          agents || showGutterAnimation ? "min-h-6 items-center" : "h-6 items-baseline px-1",
-          !agents && showGutterAnimation && "px-1",
+          agents ? "min-h-6 items-center" : "h-6 items-baseline px-1",
         )}
       >
         {showGutterAnimation ? (
@@ -602,17 +599,18 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
         {activity}
       </button>
     );
-  if (!showGutterAnimation) return content;
   return (
-    <div className="relative flex min-h-6 w-full max-w-full items-center gap-1.5 sm:block">
-      <WorkingAnimationGutterButton
-        style={workingAnimation}
-        color={workingAnimationColor}
-        size={workingAnimationSize}
-        custom={workingAnimationCustom}
-        onClick={ctx.onCustomizeWorkingAnimation}
-      />
-      <div className="min-w-0 flex-1">{content}</div>
+    <div className="relative min-h-6 w-full max-w-full">
+      {showGutterAnimation ? (
+        <WorkingAnimationGutterButton
+          style={workingAnimation}
+          color={workingAnimationColor}
+          size={workingAnimationSize}
+          custom={workingAnimationCustom}
+          onClick={ctx.onCustomizeWorkingAnimation}
+        />
+      ) : null}
+      {content}
     </div>
   );
 }
@@ -847,18 +845,19 @@ export function LiveWorkEntryTimelineRow({
     </button>
   );
 
-  if (!showGutterAnimation) return button;
   return (
-    <div className="relative flex w-full max-w-full items-end gap-1.5 sm:block">
-      <WorkingAnimationGutterButton
-        style={workingAnimation}
-        color={workingAnimationColor}
-        size={workingAnimationSize}
-        custom={workingAnimationCustom}
-        align="bottom"
-        onClick={ctx.onCustomizeWorkingAnimation}
-      />
-      <div className="min-w-0 flex-1">{button}</div>
+    <div className="relative w-full max-w-full">
+      {showGutterAnimation ? (
+        <WorkingAnimationGutterButton
+          style={workingAnimation}
+          color={workingAnimationColor}
+          size={workingAnimationSize}
+          custom={workingAnimationCustom}
+          align="bottom"
+          onClick={ctx.onCustomizeWorkingAnimation}
+        />
+      ) : null}
+      {button}
     </div>
   );
 }

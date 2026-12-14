@@ -1,11 +1,18 @@
 import { useEffect, useRef } from "react";
 import { cn } from "~/lib/utils";
-import { isSafeHttpUrl, parseLottieAnimationData } from "./workingAnimation.logic";
+import {
+  fetchAndSanitizeLottieUrl,
+  isSafeHttpUrl,
+  parseLottieAnimationData,
+  sanitizeLottieAnimationData,
+} from "./workingAnimation.logic";
 
 interface LottieAnimationInstance {
   play(): void;
   pause(): void;
   destroy(): void;
+  addEventListener?(eventName: "DOMLoaded", callback: () => void): void;
+  removeEventListener?(eventName: "DOMLoaded", callback: () => void): void;
 }
 
 interface LottiePlayerApi {
@@ -14,8 +21,7 @@ interface LottiePlayerApi {
     renderer: "svg";
     loop: boolean;
     autoplay: boolean;
-    animationData?: Record<string, unknown>;
-    path?: string;
+    animationData: Record<string, unknown>;
   }): LottieAnimationInstance;
 }
 
@@ -40,6 +46,7 @@ export function WorkingAnimationLottie({ data, className }: { data: string; clas
     if (inlineData === null && remoteUrl === null) return;
 
     let cancelled = false;
+    const abortController = new AbortController();
     let instance: LottieAnimationInstance | null = null;
     let intersecting = true;
     const ownerWindow = container.ownerDocument.defaultView ?? window;
@@ -68,30 +75,33 @@ export function WorkingAnimationLottie({ data, className }: { data: string; clas
     reducedMotion.addEventListener("change", syncPlayback);
     container.ownerDocument.addEventListener("visibilitychange", syncPlayback);
 
-    void loadLottiePlayer()
-      .then((lottie) => {
-        if (cancelled) return;
-        const shouldAutoplay =
-          intersecting &&
-          container.ownerDocument.visibilityState === "visible" &&
-          !reducedMotion.matches;
+    const animationDataPromise =
+      inlineData !== null
+        ? Promise.resolve(sanitizeLottieAnimationData(inlineData))
+        : fetchAndSanitizeLottieUrl(remoteUrl!, abortController.signal);
+
+    void Promise.all([loadLottiePlayer(), animationDataPromise])
+      .then(([lottie, animationData]) => {
+        if (cancelled || !animationData) return;
         instance = lottie.loadAnimation({
           container,
           renderer: "svg",
           loop: true,
-          autoplay: shouldAutoplay,
-          ...(inlineData !== null
-            ? { animationData: structuredClone(inlineData) }
-            : { path: remoteUrl! }),
+          autoplay: false,
+          animationData,
         });
+        instance.addEventListener?.("DOMLoaded", syncPlayback);
+        syncPlayback();
       })
       .catch(() => undefined);
 
     return () => {
       cancelled = true;
+      abortController.abort();
       observer?.disconnect();
       reducedMotion.removeEventListener("change", syncPlayback);
       container.ownerDocument.removeEventListener("visibilitychange", syncPlayback);
+      instance?.removeEventListener?.("DOMLoaded", syncPlayback);
       instance?.destroy();
     };
   }, [data]);

@@ -138,7 +138,7 @@ import {
 } from "./timelineRowContext";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
-import { WorkingAnimationModal } from "./WorkingAnimation";
+import { WorkingAnimationGutterButton, WorkingAnimationModal } from "./WorkingAnimation";
 import {
   WorkGroupSection,
   WorkingTimelineRow,
@@ -1526,13 +1526,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
     latestRun?.startedAt != null
       ? worktreeSetup
       : null;
-  const activeExpandedLiveRow = rows.find(
-    (row) => row.kind === "work-live" && row.active && row.expanded,
-  );
-  const activeExpandedWorkRowId =
-    activeExpandedLiveRow && activeExpandedLiveRow.kind === "work-live"
-      ? `${activeExpandedLiveRow.groupId}:details`
-      : null;
+  const activeExpandedWorkRowIds = new Set<string>();
+  for (const row of rows) {
+    if (row.kind === "work-live" && row.active && row.expanded) {
+      activeExpandedWorkRowIds.add(`${row.groupId}:details`);
+    }
+  }
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1545,7 +1544,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     latestRunId: latestRun?.runId ?? null,
     liveAnswerPreview:
       isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
-    activeExpandedWorkRowId,
+    activeExpandedWorkRowIds,
   };
   // Mounted in both the empty and filled timeline so a thread's first turn
   // starts from a baseline instead of a fresh, silent region.
@@ -1799,7 +1798,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
               item.kind !== "thinking" &&
               item.kind !== "work-live" &&
               item.kind !== "working" &&
-              item.id !== activeExpandedWorkRowId &&
+              !(item.kind === "context-compaction" && item.active) &&
+              !activeExpandedWorkRowIds.has(item.id) &&
               "overflow-x-clip",
           )}
           data-timeline-root="true"
@@ -2262,6 +2262,12 @@ function ContextCompactionTimelineRow({
   row: Extract<TimelineRow, { kind: "context-compaction" }>;
 }) {
   const gt = useGT();
+  const ctx = use(TimelineRowCtx);
+  const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
+  const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
+  const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
+  const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
+  const showGutterAnimation = row.active && workingAnimation !== "none";
   const label =
     row.title && row.compacted
       ? row.tokenCounts
@@ -2321,8 +2327,17 @@ function ContextCompactionTimelineRow({
     <div
       role="separator"
       aria-label={row.failure ? `${label}: ${row.failure}` : label}
-      className="py-1"
+      className="relative py-1"
     >
+      {showGutterAnimation ? (
+        <WorkingAnimationGutterButton
+          style={workingAnimation}
+          color={workingAnimationColor}
+          size={workingAnimationSize}
+          custom={workingAnimationCustom}
+          onClick={ctx.onCustomizeWorkingAnimation}
+        />
+      ) : null}
       <div
         ref={row.active ? observeVisibleAnimation : undefined}
         className="relative w-fit max-w-full overflow-hidden"

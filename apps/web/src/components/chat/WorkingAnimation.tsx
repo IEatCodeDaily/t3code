@@ -17,7 +17,15 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { type ChangeEvent, type CSSProperties, type FormEvent, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  type CSSProperties,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { hexToHsv, hsvToHex, type HsvColor } from "~/lib/color";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { cn } from "~/lib/utils";
@@ -53,54 +61,44 @@ export type ActiveWorkingAnimationStyle = Exclude<WorkingAnimationStyle, "none">
 interface WorkingAnimationOption {
   readonly value: BuiltinWorkingAnimationStyle;
   readonly label: string | Msg;
-  readonly description: string | Msg;
 }
 
 const WORKING_ANIMATION_OPTIONS: ReadonlyArray<WorkingAnimationOption> = [
   {
     value: "sphere",
     label: msg({ context: "working animation style" })`Particle Sphere`,
-    description: msg("Spinning 3D dot globe"),
   },
   {
     value: "blob",
     label: msg({ context: "working animation style" })`Morphing Blobs`,
-    description: msg("Layered translucent blobs"),
   },
   {
     value: "chibi",
     label: msg({ context: "working animation style" })`Chibi Cat`,
-    description: msg("Bouncing cat mascot"),
   },
   {
     value: "helix",
     label: msg({ context: "working animation style" })`Spiral Wave`,
-    description: msg("Intertwining dot wave"),
   },
   {
     value: "bot",
     label: msg({ context: "working animation style" })`Companion`,
-    description: msg("Animated coding buddy"),
   },
   {
     value: "orbit",
     label: msg({ context: "working animation style" })`Orbit`,
-    description: msg("Revolving orbital dots"),
   },
   {
     value: "bars",
     label: msg({ context: "working animation style" })`Equalizer`,
-    description: msg("Rhythmic activity bars"),
   },
   {
     value: "dots",
     label: msg({ context: "working animation style" })`Pulse dots`,
-    description: msg("Bouncing status dots"),
   },
   {
     value: "spark",
     label: msg({ context: "working animation style" })`Spark`,
-    description: msg("Pulsing starburst"),
   },
 ];
 
@@ -180,6 +178,129 @@ function clampSizePx(size: number): number {
   );
 }
 
+function StaticImageFirstFrame({
+  src,
+  sizePx,
+  pixelated,
+  className,
+}: {
+  src: string;
+  sizePx: number;
+  pixelated: boolean;
+  className?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- draws the first static frame of an animated image onto canvas when reduced motion is enabled
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      setFailed(true);
+      return;
+    }
+
+    let cancelled = false;
+    const image = new Image();
+    image.decoding = "async";
+    image.onload = () => {
+      if (cancelled) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelSize = Math.max(1, Math.round(sizePx * dpr));
+      canvas.width = pixelSize;
+      canvas.height = pixelSize;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, pixelSize, pixelSize);
+      ctx.imageSmoothingEnabled = !pixelated;
+
+      const naturalW = image.naturalWidth || sizePx;
+      const naturalH = image.naturalHeight || sizePx;
+      const scale = Math.min(pixelSize / naturalW, pixelSize / naturalH);
+      const drawW = naturalW * scale;
+      const drawH = naturalH * scale;
+      const drawX = (pixelSize - drawW) / 2;
+      const drawY = (pixelSize - drawH) / 2;
+      ctx.drawImage(image, drawX, drawY, drawW, drawH);
+      setFailed(false);
+    };
+    image.onerror = () => {
+      if (!cancelled) setFailed(true);
+    };
+    image.src = src;
+
+    return () => {
+      cancelled = true;
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [pixelated, sizePx, src]);
+
+  if (failed) {
+    return (
+      <ImagePlusIcon
+        aria-hidden="true"
+        style={{ width: sizePx, height: sizePx }}
+        className={cn("shrink-0 text-muted-foreground", className)}
+      />
+    );
+  }
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      style={{ width: sizePx, height: sizePx }}
+      className={cn(
+        "block shrink-0 rounded-sm",
+        pixelated && "[image-rendering:pixelated]",
+        className,
+      )}
+    />
+  );
+}
+
+function ReducedMotionAwareImage({
+  src,
+  sizePx,
+  pixelated,
+  className,
+}: {
+  src: string;
+  sizePx: number;
+  pixelated: boolean;
+  className?: string;
+}) {
+  const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+
+  if (prefersReducedMotion) {
+    return (
+      <StaticImageFirstFrame
+        key={src}
+        src={src}
+        sizePx={sizePx}
+        pixelated={pixelated}
+        {...(className ? { className } : {})}
+      />
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      style={{ width: sizePx, height: sizePx }}
+      className={cn(
+        "shrink-0 rounded-sm object-contain",
+        pixelated && "[image-rendering:pixelated]",
+        className,
+      )}
+    />
+  );
+}
+
 export function WorkingAnimationGlyph({
   variant: style,
   size = DEFAULT_WORKING_ANIMATION_SIZE_PX,
@@ -206,16 +327,11 @@ export function WorkingAnimationGlyph({
     if (custom?.kind === "image" && isSafeWorkingAnimationImageSrc(custom.data)) {
       const isPixelGif = custom.data.startsWith("data:image/gif;");
       return (
-        <img
+        <ReducedMotionAwareImage
           src={custom.data}
-          alt=""
-          aria-hidden="true"
-          style={{ width: sizePx, height: sizePx }}
-          className={cn(
-            "shrink-0 rounded-sm object-contain",
-            isPixelGif && "[image-rendering:pixelated]",
-            className,
-          )}
+          sizePx={sizePx}
+          pixelated={isPixelGif}
+          {...(className ? { className } : {})}
         />
       );
     }
@@ -659,8 +775,20 @@ export function WorkingAnimationModal({
   const gt = useGT();
   const m = useMessages();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadRequestIdRef = useRef(0);
   const [urlInput, setUrlInput] = useState("");
   const [customError, setCustomError] = useState<string | null>(null);
+
+  const invalidatePendingUpload = () => {
+    uploadRequestIdRef.current += 1;
+  };
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      invalidatePendingUpload();
+    }
+    onOpenChange(nextOpen);
+  };
 
   const normalizedColor = normalizeWorkingAnimationColor(config.color);
   const sizePx = clampSizePx(config.size);
@@ -678,7 +806,10 @@ export function WorkingAnimationModal({
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
+    const requestId = uploadRequestIdRef.current + 1;
+    uploadRequestIdRef.current = requestId;
     const result = await readCustomAnimationFile(file);
+    if (uploadRequestIdRef.current !== requestId) return;
     if (!result.ok) {
       setCustomError(customErrorMessage(result.error, gt));
       return;
@@ -692,6 +823,7 @@ export function WorkingAnimationModal({
 
   const handleUrlSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    invalidatePendingUpload();
     const result = parseCustomAnimationUrl(urlInput);
     if (!result.ok) {
       setCustomError(customErrorMessage(result.error, gt));
@@ -706,7 +838,7 @@ export function WorkingAnimationModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogPopup className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
@@ -749,7 +881,7 @@ export function WorkingAnimationModal({
             <div
               role="radiogroup"
               aria-label={gt`Working animation style`}
-              className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+              className="grid grid-cols-2 gap-1.5 sm:grid-cols-3"
             >
               {WORKING_ANIMATION_OPTIONS.map((option) => {
                 const selected = config.style === option.value;
@@ -760,39 +892,30 @@ export function WorkingAnimationModal({
                     role="radio"
                     aria-checked={selected}
                     onClick={() => {
+                      invalidatePendingUpload();
                       setCustomError(null);
                       onUpdate({ workingAnimation: option.value });
                     }}
                     className={cn(
-                      "relative flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+                      "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
                       selected
-                        ? "border-primary bg-primary/8 text-foreground"
-                        : "border-border/70 bg-card/50 text-muted-foreground hover:border-border hover:bg-accent/60 hover:text-foreground",
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-border/70 bg-card/60 text-muted-foreground hover:border-border hover:bg-accent/60 hover:text-foreground",
                     )}
                   >
-                    {selected ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute end-1.5 top-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground"
-                      >
-                        <CheckIcon className="size-2.5 stroke-3" />
-                      </span>
-                    ) : null}
-                    <div className="flex size-9 items-center justify-center rounded-lg bg-muted/60">
+                    <div className="flex size-6 shrink-0 items-center justify-center">
                       <WorkingAnimationGlyph
                         variant={option.value}
-                        size={26}
+                        size={22}
                         color={normalizedColor}
                       />
                     </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-medium text-foreground">
-                        {m(option.label)}
-                      </div>
-                      <div className="line-clamp-1 text-2xs text-muted-foreground">
-                        {m(option.description)}
-                      </div>
-                    </div>
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                      {m(option.label)}
+                    </span>
+                    {selected ? (
+                      <CheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+                    ) : null}
                   </button>
                 );
               })}
@@ -801,33 +924,26 @@ export function WorkingAnimationModal({
                 type="button"
                 role="radio"
                 aria-checked={config.style === "custom"}
-                onClick={() => onUpdate({ workingAnimation: "custom" })}
+                onClick={() => {
+                  invalidatePendingUpload();
+                  onUpdate({ workingAnimation: "custom" });
+                }}
                 className={cn(
-                  "relative flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+                  "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
                   config.style === "custom"
-                    ? "border-primary bg-primary/8 text-foreground"
-                    : "border-border/70 bg-card/50 text-muted-foreground hover:border-border hover:bg-accent/60 hover:text-foreground",
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border/70 bg-card/60 text-muted-foreground hover:border-border hover:bg-accent/60 hover:text-foreground",
                 )}
               >
+                <div className="flex size-6 shrink-0 items-center justify-center">
+                  <WorkingAnimationGlyph variant="custom" size={22} custom={config.custom} />
+                </div>
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+                  {m(WORKING_ANIMATION_LABELS.custom)}
+                </span>
                 {config.style === "custom" ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute end-1.5 top-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-primary-foreground"
-                  >
-                    <CheckIcon className="size-2.5 stroke-3" />
-                  </span>
+                  <CheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
                 ) : null}
-                <div className="flex size-9 items-center justify-center rounded-lg bg-muted/60">
-                  <WorkingAnimationGlyph variant="custom" size={26} custom={config.custom} />
-                </div>
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-medium text-foreground">
-                    {m(WORKING_ANIMATION_LABELS.custom)}
-                  </div>
-                  <div className="line-clamp-1 text-2xs text-muted-foreground">
-                    <T>GIF, avatar, or Lottie</T>
-                  </div>
-                </div>
               </button>
             </div>
 
@@ -836,7 +952,7 @@ export function WorkingAnimationModal({
               <div className="text-xs font-medium text-foreground">
                 <T>Example GIFs</T>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
                 {WORKING_ANIMATION_EXAMPLE_GIFS.map((example) => {
                   const activeExample =
                     config.style === "custom" && config.custom?.data === example.source.data;
@@ -845,6 +961,7 @@ export function WorkingAnimationModal({
                       key={example.id}
                       type="button"
                       onClick={() => {
+                        invalidatePendingUpload();
                         setCustomError(null);
                         onUpdate({
                           workingAnimation: "custom",
@@ -858,11 +975,11 @@ export function WorkingAnimationModal({
                           : "border-border/70 bg-card/60 text-muted-foreground hover:border-border hover:bg-accent/60 hover:text-foreground",
                       )}
                     >
-                      <img
+                      <ReducedMotionAwareImage
                         src={example.source.data}
-                        alt=""
-                        aria-hidden="true"
-                        className="size-6 shrink-0 object-contain [image-rendering:pixelated]"
+                        sizePx={24}
+                        pixelated
+                        className="rounded-none"
                       />
                       <span className="truncate text-xs font-medium">{m(example.label)}</span>
                     </button>
@@ -910,6 +1027,7 @@ export function WorkingAnimationModal({
                         size="xs"
                         aria-label={gt`Remove custom animation`}
                         onClick={() => {
+                          invalidatePendingUpload();
                           setCustomError(null);
                           onUpdate({ workingAnimationCustom: null });
                         }}
@@ -1065,14 +1183,15 @@ export function WorkingAnimationModal({
             variant="ghost"
             size="sm"
             onClick={() => {
+              invalidatePendingUpload();
               onUpdate({ workingAnimation: "none" });
-              onOpenChange(false);
+              handleOpenChange(false);
             }}
           >
             <EyeOffIcon className="size-3.5" />
             <T>Hide (shimmer only)</T>
           </Button>
-          <DialogAction size="sm" onClick={() => onOpenChange(false)}>
+          <DialogAction size="sm" onClick={() => handleOpenChange(false)}>
             <T>Done</T>
           </DialogAction>
         </DialogFooter>
@@ -1111,9 +1230,9 @@ export function WorkingAnimationGutterButton({
           style={{ width: buttonPx, height: buttonPx }}
           aria-label={gt`Agent is working. Click to customize or hide the working animation.`}
           className={cn(
-            "flex shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-            // Hang in the 3rem timeline gutter on sm+ so the row never indents.
-            "sm:absolute sm:end-full sm:me-1.5",
+            // Hang strictly in the 3rem timeline gutter on sm+ so text never indents at any width.
+            "hidden shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+            "sm:absolute sm:end-full sm:me-1.5 sm:flex",
             align === "bottom" ? "sm:bottom-0" : "sm:top-1/2 sm:-translate-y-1/2",
           )}
         />

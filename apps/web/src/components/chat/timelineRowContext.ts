@@ -123,7 +123,7 @@ export interface TimelineRowActivityState {
   latestRunId: RunId | null;
   backgroundWorktreeSetup: WorktreeSetupSnapshot | null;
   liveAnswerPreview: string | null;
-  activeExpandedWorkRowId: string | null;
+  activeExpandedWorkRowIds: ReadonlySet<string>;
 }
 
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);

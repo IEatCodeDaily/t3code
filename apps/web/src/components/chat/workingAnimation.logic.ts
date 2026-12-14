@@ -8,6 +8,7 @@ const MAX_CUSTOM_WORKING_ANIMATION_BYTES = 2 * 1024 * 1024;
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const SAFE_DATA_IMAGE_PATTERN =
   /^data:image\/(?:gif|png|jpeg|webp|apng|avif);base64,[A-Za-z0-9+/=]+$/i;
+const DATA_URL_BASE64_PREFIX = /^data:[^;,]*;base64,/i;
 const SUPPORTED_IMAGE_MIME_TYPES = new Set([
   "image/gif",
   "image/png",
@@ -16,7 +17,30 @@ const SUPPORTED_IMAGE_MIME_TYPES = new Set([
   "image/apng",
   "image/avif",
 ]);
-const SUPPORTED_IMAGE_EXTENSIONS = /\.(?:gif|png|jpe?g|webp|apng|avif)$/i;
+const EXTENSION_TO_IMAGE_MIME: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\.gif$/i, "image/gif"],
+  [/\.png$/i, "image/png"],
+  [/\.jpe?g$/i, "image/jpeg"],
+  [/\.webp$/i, "image/webp"],
+  [/\.apng$/i, "image/apng"],
+  [/\.avif$/i, "image/avif"],
+];
+
+function resolveSupportedImageMimeType(file: Pick<File, "name" | "type">): string | null {
+  const declaredType = file.type.trim().toLowerCase();
+  if (SUPPORTED_IMAGE_MIME_TYPES.has(declaredType)) {
+    return declaredType;
+  }
+  if (declaredType !== "" && declaredType !== "application/octet-stream") {
+    return null;
+  }
+  for (const [pattern, mimeType] of EXTENSION_TO_IMAGE_MIME) {
+    if (pattern.test(file.name)) {
+      return mimeType;
+    }
+  }
+  return null;
+}
 
 export function normalizeWorkingAnimationColor(value: string): string {
   const trimmed = value.trim();
@@ -61,6 +85,89 @@ export function parseLottieAnimationData(raw: string): Record<string, unknown> |
   }
 }
 
+export function sanitizeLottieAnimationData(raw: Record<string, unknown>): Record<string, unknown> {
+  const cloned = structuredClone(raw);
+  // lottie-web's FontManager injects <style>/<link> elements into document.head from
+  // fonts.list[].fPath (e.g. fOrigin: "p"). Strip font definitions so untrusted Lottie
+  // animations cannot inject document-wide CSS or load external stylesheets.
+  delete cloned.fonts;
+
+  if (Array.isArray(cloned.assets)) {
+    cloned.assets = cloned.assets.map((asset) => {
+      if (typeof asset !== "object" || asset === null || Array.isArray(asset)) {
+        return asset;
+      }
+      const record = asset as Record<string, unknown>;
+      // Precomposition assets contain layers and no image path.
+      if (Array.isArray(record.layers) || typeof record.p !== "string") {
+        return record;
+      }
+      const prefix = typeof record.u === "string" ? record.u : "";
+      const combined = record.e === 1 ? record.p : `${prefix}${record.p}`;
+      if (isSafeWorkingAnimationImageSrc(combined)) {
+        return record;
+      }
+      const { u: _u, p: _p, ...rest } = record;
+      return rest;
+    });
+  }
+
+  return cloned;
+}
+
+export async function fetchAndSanitizeLottieUrl(
+  url: string,
+  signal: AbortSignal,
+): Promise<Record<string, unknown> | null> {
+  if (!isSafeHttpUrl(url)) return null;
+  const response = await fetch(url, { signal });
+  if (!response.ok) return null;
+
+  const contentLengthHeader = response.headers.get("content-length");
+  if (contentLengthHeader !== null) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > MAX_CUSTOM_WORKING_ANIMATION_BYTES) {
+      return null;
+    }
+  }
+
+  let text: string;
+  if (response.body) {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > MAX_CUSTOM_WORKING_ANIMATION_BYTES) {
+          await reader.cancel();
+          return null;
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const merged = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    text = new TextDecoder().decode(merged);
+  } else {
+    text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > MAX_CUSTOM_WORKING_ANIMATION_BYTES) {
+      return null;
+    }
+  }
+
+  const parsed = parseLottieAnimationData(text);
+  return parsed ? sanitizeLottieAnimationData(parsed) : null;
+}
+
 export type CustomAnimationParseResult =
   | { readonly ok: true; readonly source: WorkingAnimationCustomSource }
   | {
@@ -102,18 +209,23 @@ export async function readCustomAnimationFile(file: File): Promise<CustomAnimati
     }
   }
 
-  const isSupportedImage =
-    SUPPORTED_IMAGE_MIME_TYPES.has(file.type.toLowerCase()) ||
-    SUPPORTED_IMAGE_EXTENSIONS.test(file.name);
-
-  if (!isSupportedImage) {
+  const resolvedImageMime = resolveSupportedImageMimeType(file);
+  if (!resolvedImageMime) {
     return { ok: false, error: "unsupported-file" };
   }
+
+  const blobToRead =
+    file.type.trim().toLowerCase() === resolvedImageMime
+      ? file
+      : file.slice(0, file.size, resolvedImageMime);
 
   return new Promise<CustomAnimationParseResult>((resolve) => {
     const reader = new FileReader();
     reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : "";
+      const rawResult = typeof reader.result === "string" ? reader.result : "";
+      const result = DATA_URL_BASE64_PREFIX.test(rawResult)
+        ? rawResult.replace(DATA_URL_BASE64_PREFIX, `data:${resolvedImageMime};base64,`)
+        : rawResult;
       if (!isSafeWorkingAnimationImageSrc(result)) {
         resolve({ ok: false, error: "unsupported-file" });
         return;
@@ -128,7 +240,7 @@ export async function readCustomAnimationFile(file: File): Promise<CustomAnimati
       });
     };
     reader.onerror = () => resolve({ ok: false, error: "read-failed" });
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(blobToRead);
   });
 }
 
@@ -142,6 +254,9 @@ export function parseCustomAnimationUrl(
   }
 
   if (trimmed.startsWith("{")) {
+    if (new TextEncoder().encode(trimmed).byteLength > MAX_CUSTOM_WORKING_ANIMATION_BYTES) {
+      return { ok: false, error: "too-large" };
+    }
     if (!parseLottieAnimationData(trimmed)) {
       return { ok: false, error: "invalid-lottie" };
     }
