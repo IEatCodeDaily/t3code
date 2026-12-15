@@ -123,9 +123,6 @@ export interface TimelineRowActivityState {
   latestRunId: RunId | null;
   backgroundWorktreeSetup: WorktreeSetupSnapshot | null;
   liveAnswerPreview: string | null;
-  activeExpandedWorkRowIds: ReadonlySet<string>;
-  workingAnimationInGutter: boolean;
-  workingAnimationInline: boolean;
 }
 
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);

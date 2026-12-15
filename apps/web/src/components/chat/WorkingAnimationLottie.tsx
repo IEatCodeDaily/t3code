@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { ImagePlusIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "~/lib/utils";
 import {
   fetchAndSanitizeLottieUrl,
@@ -21,6 +22,7 @@ interface LottiePlayerApi {
     renderer: "svg";
     loop: boolean;
     autoplay: boolean;
+    autoloadSegments?: boolean;
     animationData: Record<string, unknown>;
   }): LottieAnimationInstance;
 }
@@ -33,16 +35,25 @@ function loadLottiePlayer(): Promise<LottiePlayerApi> {
   });
 }
 
+function resolveLottieSource(data: string) {
+  const inlineData = parseLottieAnimationData(data);
+  const remoteUrl = inlineData === null && isSafeHttpUrl(data.trim()) ? data.trim() : null;
+  return { inlineData, remoteUrl };
+}
+
 export function WorkingAnimationLottie({ data, className }: { data: string; className?: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [failedData, setFailedData] = useState<string | null>(null);
+  const source = resolveLottieSource(data);
+  const unsupported = source.inlineData === null && source.remoteUrl === null;
+  const loadFailed = unsupported || failedData === data;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts and pauses the imperative lottie-web SVG player based on visibility and reduced motion
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const inlineData = parseLottieAnimationData(data);
-    const remoteUrl = inlineData === null && isSafeHttpUrl(data.trim()) ? data.trim() : null;
+    const { inlineData, remoteUrl } = resolveLottieSource(data);
     if (inlineData === null && remoteUrl === null) return;
 
     let cancelled = false;
@@ -82,18 +93,25 @@ export function WorkingAnimationLottie({ data, className }: { data: string; clas
 
     void Promise.all([loadLottiePlayer(), animationDataPromise])
       .then(([lottie, animationData]) => {
-        if (cancelled || !animationData) return;
+        if (cancelled) return;
+        if (!animationData) {
+          setFailedData(data);
+          return;
+        }
         instance = lottie.loadAnimation({
           container,
           renderer: "svg",
           loop: true,
           autoplay: false,
+          autoloadSegments: false,
           animationData,
         });
         instance.addEventListener?.("DOMLoaded", syncPlayback);
         syncPlayback();
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setFailedData(data);
+      });
 
     return () => {
       cancelled = true;
@@ -105,6 +123,15 @@ export function WorkingAnimationLottie({ data, className }: { data: string; clas
       instance?.destroy();
     };
   }, [data]);
+
+  if (loadFailed) {
+    return (
+      <ImagePlusIcon
+        aria-hidden="true"
+        className={cn("size-full shrink-0 text-muted-foreground", className)}
+      />
+    );
+  }
 
   return (
     <div

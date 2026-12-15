@@ -783,6 +783,14 @@ export function WorkingAnimationModal({
     uploadRequestIdRef.current += 1;
   };
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- invalidates an in-flight custom file read when the modal unmounts
+  useEffect(
+    () => () => {
+      uploadRequestIdRef.current += 1;
+    },
+    [],
+  );
+
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       invalidatePendingUpload();
@@ -897,16 +905,16 @@ export function WorkingAnimationModal({
                       onUpdate({ workingAnimation: option.value });
                     }}
                     className={cn(
-                      "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+                      "flex cursor-pointer items-center gap-1.5 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
                       selected
                         ? "border-primary bg-primary/10 text-foreground"
                         : "border-border/70 bg-card/60 text-muted-foreground hover:border-border hover:bg-accent/60 hover:text-foreground",
                     )}
                   >
-                    <div className="flex size-6 shrink-0 items-center justify-center">
+                    <div className="flex size-5 shrink-0 items-center justify-center">
                       <WorkingAnimationGlyph
                         variant={option.value}
-                        size={22}
+                        size={20}
                         color={normalizedColor}
                       />
                     </div>
@@ -914,7 +922,7 @@ export function WorkingAnimationModal({
                       {m(option.label)}
                     </span>
                     {selected ? (
-                      <CheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+                      <CheckIcon aria-hidden="true" className="size-3 shrink-0 text-primary" />
                     ) : null}
                   </button>
                 );
@@ -929,20 +937,20 @@ export function WorkingAnimationModal({
                   onUpdate({ workingAnimation: "custom" });
                 }}
                 className={cn(
-                  "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+                  "flex cursor-pointer items-center gap-1.5 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
                   config.style === "custom"
                     ? "border-primary bg-primary/10 text-foreground"
                     : "border-border/70 bg-card/60 text-muted-foreground hover:border-border hover:bg-accent/60 hover:text-foreground",
                 )}
               >
-                <div className="flex size-6 shrink-0 items-center justify-center">
-                  <WorkingAnimationGlyph variant="custom" size={22} custom={config.custom} />
+                <div className="flex size-5 shrink-0 items-center justify-center">
+                  <WorkingAnimationGlyph variant="custom" size={20} custom={config.custom} />
                 </div>
                 <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                   {m(WORKING_ANIMATION_LABELS.custom)}
                 </span>
                 {config.style === "custom" ? (
-                  <CheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+                  <CheckIcon aria-hidden="true" className="size-3 shrink-0 text-primary" />
                 ) : null}
               </button>
             </div>
@@ -1007,6 +1015,7 @@ export function WorkingAnimationModal({
                     <input
                       ref={fileInputRef}
                       type="file"
+                      tabIndex={-1}
                       accept=".gif,.webp,.png,.jpg,.jpeg,.apng,.avif,.json,image/gif,image/webp,image/png,image/jpeg,image/avif,application/json"
                       className="sr-only"
                       onChange={handleFileChange}
@@ -1204,22 +1213,18 @@ export function workingAnimationButtonSizePx(size: WorkingAnimationSize): number
   return Math.max(24, clampSizePx(size) + 6);
 }
 
-export function WorkingAnimationGutterButton({
+export function WorkingAnimationButton({
   style,
   color,
   size,
   custom,
   onClick,
-  align = "center",
-  placement = "gutter",
 }: {
   style: ActiveWorkingAnimationStyle;
   color: string;
   size: WorkingAnimationSize;
   custom: WorkingAnimationCustomSource | null;
   onClick: (() => void) | undefined;
-  align?: "center" | "bottom";
-  placement?: "gutter" | "inline";
 }) {
   const gt = useGT();
   const sizePx = clampSizePx(size);
@@ -1232,17 +1237,10 @@ export function WorkingAnimationGutterButton({
         <button
           type="button"
           data-testid="working-animation-indicator"
-          data-working-animation-placement={placement}
           onClick={onClick}
           style={{ width: buttonPx, height: buttonPx }}
           aria-label={gt`Agent is working. Click to customize or hide the working animation.`}
-          className={cn(
-            "flex shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-            placement === "gutter" && [
-              "absolute end-full me-1.5",
-              align === "bottom" ? "bottom-0" : "top-1/2 -translate-y-1/2",
-            ],
-          )}
+          className="flex shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
         />
       }
     >

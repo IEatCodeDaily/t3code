@@ -139,7 +139,7 @@ import {
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
-  WorkingAnimationGutterButton,
+  WorkingAnimationButton,
   WorkingAnimationModal,
   workingAnimationButtonSizePx,
 } from "./WorkingAnimation";
@@ -968,7 +968,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setFindListReady(true);
   };
   const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] = useState(false);
-  const [timelineSideGutterPx, setTimelineSideGutterPx] = useState<number | null>(null);
   // Every full-screen viewer reports false when it unmounts, so a row that leaves the list
   // while full screen releases its pin too.
   const onAppFullscreenChange = (rowId: string, fullscreen: boolean) => {
@@ -1337,10 +1336,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setMinimapHasPersistentGutter((current) =>
       current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
     );
-    const nextSideGutterPx = Math.max(0, Math.floor(sideGutter));
-    setTimelineSideGutterPx((current) =>
-      current === nextSideGutterPx ? current : nextSideGutterPx,
-    );
     const nextHitStrip = resolveTimelineMinimapHitStrip(sideGutter);
     setMinimapHitStrip((current) =>
       current.left === nextHitStrip.left && current.width === nextHitStrip.width
@@ -1535,18 +1530,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     latestRun?.startedAt != null
       ? worktreeSetup
       : null;
-  const activeExpandedWorkRowIds = new Set<string>();
-  for (const row of rows) {
-    if (row.kind === "work-live" && row.active && row.expanded) {
-      activeExpandedWorkRowIds.add(`${row.groupId}:details`);
-    }
-  }
-  // Hang in the left gutter only when the pane actually has room for the button + 6px gap + 8px edge margin.
-  const workingAnimationFitsLeftGutter =
-    timelineSideGutterPx !== null &&
-    timelineSideGutterPx >= workingAnimationButtonSizePx(workingAnimationSize) + 14;
-  // When the pane is too narrow for a left gutter (e.g. expanded right panel), show inline on the Working header.
-  const workingAnimationInline = timelineSideGutterPx !== null && !workingAnimationFitsLeftGutter;
   const activityState: TimelineRowActivityState = {
     isWorking,
     isCompacting: compactionAwaitingRow,
@@ -1559,9 +1542,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     latestRunId: latestRun?.runId ?? null,
     liveAnswerPreview:
       isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
-    activeExpandedWorkRowIds,
-    workingAnimationInGutter: workingAnimationFitsLeftGutter,
-    workingAnimationInline,
   };
   // Mounted in both the empty and filled timeline so a thread's first turn
   // starts from a baseline instead of a fresh, silent region.
@@ -1808,17 +1788,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       >
         <div
           ref={observeLaneWidth}
-          // HTML previews run wider than the lane; live working rows hang their animation in the left gutter.
-          className={cn(
-            "chat-content-lane",
-            item.kind !== "html-render" &&
-              item.kind !== "thinking" &&
-              item.kind !== "work-live" &&
-              item.kind !== "working" &&
-              !(item.kind === "context-compaction" && item.active) &&
-              !activeExpandedWorkRowIds.has(item.id) &&
-              "overflow-x-clip",
-          )}
+          // An HTML preview can run wider than this lane, which stays the chat column's width.
+          className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
@@ -2280,14 +2251,11 @@ function ContextCompactionTimelineRow({
 }) {
   const gt = useGT();
   const ctx = use(TimelineRowCtx);
-  const { workingAnimationInGutter, workingAnimationInline } = use(TimelineRowActivityCtx);
   const workingAnimation = useClientSettings((settings) => settings.workingAnimation);
   const workingAnimationColor = useClientSettings((settings) => settings.workingAnimationColor);
   const workingAnimationSize = useClientSettings((settings) => settings.workingAnimationSize);
   const workingAnimationCustom = useClientSettings((settings) => settings.workingAnimationCustom);
-  const showGutterAnimation = row.active && workingAnimationInGutter && workingAnimation !== "none";
-  const showInlineAnimation = row.active && workingAnimationInline && workingAnimation !== "none";
-  const showAnimation = showGutterAnimation || showInlineAnimation;
+  const showAnimation = row.active && workingAnimation !== "none";
   const animationMinHeight = showAnimation
     ? { minHeight: workingAnimationButtonSizePx(workingAnimationSize) }
     : undefined;
@@ -2351,15 +2319,14 @@ function ContextCompactionTimelineRow({
       role="separator"
       aria-label={row.failure ? `${label}: ${row.failure}` : label}
       style={animationMinHeight}
-      className={cn("relative flex items-center py-1", showInlineAnimation && "gap-1.5")}
+      className={cn("flex items-center py-1", showAnimation && "gap-1.5")}
     >
       {showAnimation ? (
-        <WorkingAnimationGutterButton
+        <WorkingAnimationButton
           style={workingAnimation}
           color={workingAnimationColor}
           size={workingAnimationSize}
           custom={workingAnimationCustom}
-          placement={showGutterAnimation ? "gutter" : "inline"}
           onClick={ctx.onCustomizeWorkingAnimation}
         />
       ) : null}

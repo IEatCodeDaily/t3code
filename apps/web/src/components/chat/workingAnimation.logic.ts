@@ -4,6 +4,7 @@ import {
 } from "@t3tools/contracts/settings";
 
 const MAX_CUSTOM_WORKING_ANIMATION_BYTES = 2 * 1024 * 1024;
+const MAX_CUSTOM_WORKING_ANIMATION_URL_LENGTH = 4096;
 
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const SAFE_DATA_IMAGE_PATTERN =
@@ -75,7 +76,8 @@ export function parseLottieAnimationData(raw: string): Record<string, unknown> |
       typeof candidate.w !== "number" ||
       !Number.isFinite(candidate.w) ||
       typeof candidate.h !== "number" ||
-      !Number.isFinite(candidate.h)
+      !Number.isFinite(candidate.h) ||
+      (Array.isArray(candidate.segments) && candidate.segments.length > 0)
     ) {
       return null;
     }
@@ -121,12 +123,16 @@ export async function fetchAndSanitizeLottieUrl(
 ): Promise<Record<string, unknown> | null> {
   if (!isSafeHttpUrl(url)) return null;
   const response = await fetch(url, { signal });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    void response.body?.cancel();
+    return null;
+  }
 
   const contentLengthHeader = response.headers.get("content-length");
   if (contentLengthHeader !== null) {
     const declaredBytes = Number(contentLengthHeader);
     if (Number.isFinite(declaredBytes) && declaredBytes > MAX_CUSTOM_WORKING_ANIMATION_BYTES) {
+      void response.body?.cancel();
       return null;
     }
   }
@@ -272,6 +278,9 @@ export function parseCustomAnimationUrl(
 
   if (!isSafeHttpUrl(trimmed)) {
     return { ok: false, error: "invalid-url" };
+  }
+  if (trimmed.length > MAX_CUSTOM_WORKING_ANIMATION_URL_LENGTH) {
+    return { ok: false, error: "too-large" };
   }
 
   let pathname = "";
