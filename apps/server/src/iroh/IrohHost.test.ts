@@ -1,0 +1,172 @@
+// oxlint-disable effecttsgo/node-builtin-import -- The ingress hands sockets to the real Node server.
+import * as NodeHttp from "node:http";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, it } from "@effect/vitest";
+import { hostIroh } from "@t3tools/iroh";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as PreviewTunnel from "../preview/PreviewTunnel.ts";
+import * as ServerActivation from "../serverActivation.ts";
+import type { PersistedServerRuntimeState } from "../serverRuntimeState.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as IrohHost from "./IrohHost.ts";
+
+const dependencies = Layer.merge(
+  ServerSecretStore.layer.pipe(
+    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "iroh-host-" })),
+  ),
+  ServerSettings.layerTest({ enablePreviewTunnel: true }),
+).pipe(Layer.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)));
+
+const nextState = (host: IrohHost.IrohHost["Service"], status: IrohHost.State["status"]) =>
+  host.changes.pipe(
+    Stream.filter((state) => state.status === status),
+    Stream.runHead,
+    Effect.map(Option.getOrThrow),
+  );
+
+it.live("waits for activation, follows settings and reuses the saved identity after shutdown", () =>
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const server = NodeHttp.createServer();
+    yield* NodeHttpServer.make(() => server, { host: "127.0.0.1", port: 0 });
+    const activation = yield* Deferred.make<void>();
+    const relays: Array<ReadonlyArray<string>> = [];
+    let closed = 0;
+    let ingressPort = 0;
+    const start = IrohHost.make(server, async (options) => {
+      relays.push(options.relayUrls ?? []);
+      ingressPort = options.target.port;
+      const host = await hostIroh({
+        target: options.target,
+        secretKey: options.secretKey!,
+        offline: true,
+      });
+      return {
+        address: host.address,
+        close: async () => {
+          await host.close();
+          closed++;
+        },
+      };
+    });
+    yield* settings.updateSettings({ irohEnabled: true });
+    const first = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const host = yield* start.pipe(
+          Effect.provideService(ServerActivation.ServerActivation, Deferred.await(activation)),
+        );
+        expect(yield* host.state).toEqual({ status: "off" });
+        expect(relays).toEqual([]);
+        yield* Deferred.succeed(activation, undefined);
+        const ready = yield* nextState(host, "ready");
+        expect(ready).toEqual({
+          status: "ready",
+          url: expect.stringMatching(/^iroh:\/\/[a-f0-9]{64}\/$/),
+        });
+        const tunnel = yield* PreviewTunnel.PreviewTunnel.pipe(
+          Effect.provide(PreviewTunnel.layer),
+          Effect.provideService(IrohHost.IrohHost, host),
+        );
+        const bound = server.address();
+        if (!bound || typeof bound === "string") return yield* Effect.die("expected TCP");
+        for (const [port, servedPort] of [
+          [bound.port, ingressPort],
+          [ingressPort, bound.port],
+        ] as const) {
+          const error = yield* Effect.flip(tunnel.connect({ port, servedPort }));
+          expect(error._tag).toBe("PreviewTunnelPortRefusedError");
+        }
+        const changes = yield* Stream.toQueue(host.changes, { capacity: "unbounded" });
+        expect(yield* Queue.take(changes)).toEqual(ready);
+        yield* settings.updateSettings({ irohRelayUrls: ["https://relay.example/"] });
+        expect((yield* Queue.take(changes)).status).toBe("starting");
+        expect(yield* Queue.take(changes)).toEqual(ready);
+        expect(relays).toEqual([[], ["https://relay.example/"]]);
+        expect(closed).toBe(1);
+        yield* settings.updateSettings({ irohEnabled: false });
+        yield* nextState(host, "off");
+        expect(closed).toBe(2);
+        yield* settings.updateSettings({ irohEnabled: true });
+        return yield* nextState(host, "ready");
+      }),
+    );
+    expect(closed).toBe(3);
+    expect(yield* nextState(yield* start, "ready")).toEqual(first);
+  }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
+);
+
+it.effect("never binds when remote clients are forbidden", () =>
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({ irohEnabled: true });
+    let started = false;
+    const host = yield* IrohHost.make(NodeHttp.createServer(), () => {
+      started = true;
+      return Promise.reject(new Error("unexpected bind"));
+    });
+    expect(yield* nextState(host, "failed")).toEqual({ status: "failed", reason: "policy" });
+    expect(started).toBe(false);
+  }).pipe(
+    Effect.provide(
+      Layer.merge(
+        ManagedPolicy.layerTest({
+          schemaVersion: 1,
+          organization: "Example",
+          limits: { clients: ["desktop"] },
+        }),
+        dependencies,
+      ),
+    ),
+  ),
+);
+
+it.effect("survives native bind failure and can be switched off", () =>
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const host = yield* IrohHost.make(NodeHttp.createServer(), () => Promise.reject(new Error()));
+    yield* settings.updateSettings({ irohEnabled: true });
+    expect(yield* nextState(host, "failed")).toEqual({ status: "failed", reason: "bind" });
+    yield* settings.updateSettings({ irohEnabled: false });
+    yield* nextState(host, "off");
+  }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
+);
+
+it.effect("publishes each route without dropping the other", () =>
+  Effect.gen(function* () {
+    const tunnel = { pid: 12, hostname: "box.example", unreachable: false };
+    const tunnels = yield* SubscriptionRef.make<typeof tunnel | null>(null);
+    const urls = yield* SubscriptionRef.make<string | null>(null);
+    const state: PersistedServerRuntimeState = {
+      version: 1,
+      pid: 1,
+      port: 3773,
+      origin: "http://127.0.0.1:3773",
+      startedAt: "2026-01-01T00:00:00Z",
+    };
+    const updates = yield* IrohHost.runtimeStates(
+      state,
+      SubscriptionRef.changes(tunnels),
+      SubscriptionRef.changes(urls),
+    ).pipe(Stream.toQueue({ capacity: "unbounded" }));
+    const irohUrl = `iroh://${"a".repeat(64)}/`;
+    expect(yield* Queue.take(updates)).toEqual(state);
+    yield* SubscriptionRef.set(urls, irohUrl);
+    expect(yield* Queue.take(updates)).toEqual({ ...state, irohUrl });
+    yield* SubscriptionRef.set(tunnels, tunnel);
+    expect(yield* Queue.take(updates)).toEqual({ ...state, connectTunnel: tunnel, irohUrl });
+    yield* SubscriptionRef.set(urls, null);
+    expect(yield* Queue.take(updates)).toStrictEqual({ ...state, connectTunnel: tunnel });
+  }),
+);
