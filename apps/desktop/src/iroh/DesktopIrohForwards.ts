@@ -1,0 +1,130 @@
+import { DesktopIrohResolveFailureReason, type DesktopIrohResolved } from "@t3tools/contracts/ipc";
+import { forwardIroh, type IrohAddress, type IrohForward } from "@t3tools/iroh";
+import { irohOrigin, parseIrohUrl } from "@t3tools/shared/irohUrl";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+
+import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
+
+export class DesktopIrohResolveError extends Schema.TaggedError<DesktopIrohResolveError>()(
+  "DesktopIrohResolveError",
+  {
+    reason: DesktopIrohResolveFailureReason,
+    cause: Schema.optionalKey(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    switch (this.reason) {
+      case "unsupported":
+        return "This build of T3 Code cannot run iroh on this device.";
+      case "invalid":
+        return "Not an iroh address.";
+      case "unreachable":
+        return `Could not open a route over iroh: ${
+          this.cause instanceof Error ? this.cause.message : String(this.cause)
+        }`;
+    }
+  }
+}
+
+export class DesktopIrohForwards extends Context.Service<
+  DesktopIrohForwards,
+  {
+    /** Loopback URLs that reach the machine. Every caller of one address shares its forward. */
+    readonly resolve: (
+      irohUrl: string,
+    ) => Effect.Effect<DesktopIrohResolved, DesktopIrohResolveError>;
+    readonly closeAll: Effect.Effect<void>;
+  }
+>()("@t3tools/desktop/iroh/DesktopIrohForwards") {}
+
+export interface DesktopIrohForwardsLayerOptions {
+  /** Loads the native addon; a platform without a binary rejects here, and nothing else is tried. */
+  readonly loadNative?: () => Promise<unknown>;
+  readonly openForward?: (remote: IrohAddress) => Promise<IrohForward>;
+}
+
+const loopbackUrls = (port: number): DesktopIrohResolved => ({
+  httpBaseUrl: `http://127.0.0.1:${port}/`,
+  wsBaseUrl: `ws://127.0.0.1:${port}/`,
+});
+
+/** @public */
+export const make = Effect.fn("desktop.iroh.make")(function* (
+  options: DesktopIrohForwardsLayerOptions,
+) {
+  const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
+  const loadNative = options.loadNative ?? ((): Promise<unknown> => import("@number0/iroh"));
+  const openForward = options.openForward ?? ((remote) => forwardIroh({ remote }));
+  const forwards = new Map<string, IrohForward>();
+  // A waiter can be interrupted while iroh binds; the forward still lands here for the next caller.
+  const openings = new Map<string, Promise<IrohForward>>();
+
+  const retire = (origin: string, forward: IrohForward) => {
+    if (forwards.get(origin) !== forward) return Effect.void;
+    forwards.delete(origin);
+    return Effect.tryPromise({ try: () => forward.close() }).pipe(Effect.ignore);
+  };
+
+  const closeAll = Effect.gen(function* () {
+    const entries = yield* Effect.sync(() => [...forwards]);
+    yield* Effect.forEach(entries, ([origin, forward]) => retire(origin, forward), {
+      concurrency: "unbounded",
+    });
+  });
+  yield* Effect.addFinalizer(closeAll);
+
+  // A forward that cannot take a network change is not usable afterwards, so the next resolve rebuilds it.
+  yield* powerMonitor.onSimpleEvent("resume", () => {
+    for (const [origin, forward] of forwards) {
+      void forward.networkChange().catch(() => Effect.runFork(retire(origin, forward)));
+    }
+  });
+
+  // Checks the live and pending maps in one synchronous step, so a caller that was loading the addon
+  // while another finished opening joins that forward instead of opening a second one.
+  const open = (origin: string, address: IrohAddress): Promise<IrohForward> => {
+    const live = forwards.get(origin);
+    if (live !== undefined) return Promise.resolve(live);
+    const pending = openings.get(origin);
+    if (pending !== undefined) return pending;
+    const opened = openForward(address).then(
+      (forward) => {
+        openings.delete(origin);
+        forwards.set(origin, forward);
+        return forward;
+      },
+      (cause: unknown) => {
+        openings.delete(origin);
+        throw cause;
+      },
+    );
+    openings.set(origin, opened);
+    return opened;
+  };
+
+  return DesktopIrohForwards.of({
+    resolve: Effect.fn("desktop.iroh.resolve")(function* (irohUrl) {
+      const address = parseIrohUrl(irohUrl);
+      if (address === null) return yield* new DesktopIrohResolveError({ reason: "invalid" });
+      const origin = irohOrigin(address);
+      const live = forwards.get(origin);
+      if (live !== undefined) return loopbackUrls(live.port);
+      yield* Effect.tryPromise({
+        try: () => loadNative(),
+        catch: (cause) => new DesktopIrohResolveError({ reason: "unsupported", cause }),
+      });
+      const forward = yield* Effect.tryPromise({
+        try: () => open(origin, address),
+        catch: (cause) => new DesktopIrohResolveError({ reason: "unreachable", cause }),
+      });
+      return loopbackUrls(forward.port);
+    }),
+    closeAll,
+  });
+});
+
+export const layer = (options: DesktopIrohForwardsLayerOptions = {}) =>
+  Layer.effect(DesktopIrohForwards, make(options));
