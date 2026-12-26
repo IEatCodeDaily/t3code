@@ -1,7 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { parseIrohUrl } from "@t3tools/shared/irohUrl";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 
 import * as DesktopIrohForwards from "../../iroh/DesktopIrohForwards.ts";
@@ -25,9 +24,9 @@ it.effect("carries a failure to the renderer as data, which cannot read an Error
     const run = (irohUrl: string) => resolveIroh.handler(irohUrl).pipe(Effect.provide(layer));
 
     assert.deepEqual(yield* run(address), resolved);
-    assert.deepEqual(
-      yield* Effect.exit(run("https://example.com/")),
-      Exit.succeed({ reason: "invalid", detail: "Not an iroh address." }),
-    );
+    assert.deepEqual(yield* run("https://example.com/"), {
+      reason: "invalid",
+      detail: "Not an iroh address.",
+    });
   }),
 );
