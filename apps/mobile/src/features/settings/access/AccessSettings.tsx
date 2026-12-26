@@ -205,16 +205,15 @@ function AccessSwitch(props: {
   };
   const change = (on: boolean) => {
     const environments = state.writes(on);
-    const question =
-      on
-        ? null
-        : accessSettingOffQuestion(
-            id,
-            settings.filter(({ environment }) =>
-              environments.some(({ environmentId }) => environmentId === environment.environmentId),
-            ),
-            messages,
-          );
+    const question = on
+      ? null
+      : accessSettingOffQuestion(
+          id,
+          settings.filter(({ environment }) =>
+            environments.some(({ environmentId }) => environmentId === environment.environmentId),
+          ),
+          messages,
+        );
     if (question === null) return void save(environments, on);
     void Dialog.confirm({
       title: question.title,

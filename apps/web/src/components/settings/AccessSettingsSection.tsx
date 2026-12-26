@@ -324,16 +324,15 @@ function AccessSwitch(props: {
   };
   const change = async (on: boolean) => {
     const environments = state.writes(on);
-    const question =
-      on
-        ? null
-        : accessSettingOffQuestion(
-            id,
-            settings.filter(({ environment }) =>
-              environments.some(({ environmentId }) => environmentId === environment.environmentId),
-            ),
-            m,
-          );
+    const question = on
+      ? null
+      : accessSettingOffQuestion(
+          id,
+          settings.filter(({ environment }) =>
+            environments.some(({ environmentId }) => environmentId === environment.environmentId),
+          ),
+          m,
+        );
     if (question !== null) {
       const confirmed = await requestConfirmDialog(`${question.title}\n${question.message}`, {
         variant: "destructive",

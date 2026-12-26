@@ -1,5 +1,9 @@
 import type { McpServerConfig } from "@t3tools/contracts/agentTools";
-import { AuthAccessWriteScope, AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import {
+  AuthAccessWriteScope,
+  AuthProvidersManageScope,
+  AuthSettingsWriteScope,
+} from "@t3tools/contracts/auth";
 import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_SERVER_SETTINGS,
