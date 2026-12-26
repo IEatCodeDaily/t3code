@@ -636,7 +636,7 @@ export const pairCommand = Command.make("pair", {
           notes.push(
             `This URL is only reachable from this machine. To reach it from your other devices, run \`${upCommand}\`, or re-run with --tailscale.`,
           );
-        } else if (target.state.privateNetworkOnly) {
+        } else if (irohAddress === null && target.state.privateNetworkOnly) {
           notes.push(
             "This URL works only from this machine's local network. From elsewhere, re-run with --tailscale or use T3 Connect.",
           );
