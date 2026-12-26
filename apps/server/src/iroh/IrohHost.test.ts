@@ -139,6 +139,10 @@ it.effect("survives native bind failure and can be switched off", () =>
     const host = yield* IrohHost.make(NodeHttp.createServer(), () => Promise.reject(new Error()));
     yield* settings.updateSettings({ irohEnabled: true });
     expect(yield* nextState(host, "failed")).toEqual({ status: "failed", reason: "bind" });
+    const updates = yield* Stream.toQueue(host.changes, { capacity: "unbounded" });
+    yield* Queue.take(updates);
+    yield* settings.updateSettings({ irohRelayUrls: ["https://relay.example/?private=1"] });
+    expect(yield* Queue.take(updates)).toEqual({ status: "failed", reason: "settings" });
     yield* settings.updateSettings({ irohEnabled: false });
     yield* nextState(host, "off");
   }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),

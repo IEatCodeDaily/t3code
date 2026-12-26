@@ -1,5 +1,6 @@
 import type { hostIroh } from "@t3tools/iroh";
 import { formatIrohUrl } from "@t3tools/shared/irohUrl";
+import { isSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -58,6 +59,8 @@ export const make = Effect.fn("IrohHost.make")(function* (
   const serve = Effect.fn("IrohHost.serve")(
     function* (relayUrls: ReadonlyArray<string>) {
       if (!ManagedLimits.allowsRemoteClients(policy)) return yield* failed("policy");
+      // The selected relay is part of the public address, including in the CLI's runtime file.
+      if (!relayUrls.every(isSecureRelayUrl)) return yield* failed("settings");
       yield* SubscriptionRef.set(state, { status: "starting" });
       const secretKey = yield* secrets
         .getOrCreateRandom("iroh-host-key", 32)
