@@ -138,8 +138,9 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
         actual: profile.environmentId,
       });
     }
+    const forwarded = parseIrohUrl(profile.httpBaseUrl) !== null;
     const endpoint =
-      parseIrohUrl(profile.httpBaseUrl) === null
+      !forwarded
         ? { httpBaseUrl: profile.httpBaseUrl, wsBaseUrl: profile.wsBaseUrl }
         : iroh === null
           ? yield* irohUnavailableError()
@@ -148,6 +149,7 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
       const authorized = yield* remote.authorizeDpop({
         expectedEnvironmentId: target.environmentId,
         directEndpoint: endpoint,
+        forwarded,
       });
       return { ...authorized, target } satisfies PreparedConnection;
     }
@@ -166,6 +168,7 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
             connectionId: credentialConnectionId(target.connectionId),
             httpBaseUrl: endpoint.httpBaseUrl,
             wsBaseUrl: endpoint.wsBaseUrl,
+            forwarded,
           })
         : yield* remote.authorizeBearer({
             expectedEnvironmentId: target.environmentId,
@@ -173,6 +176,7 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
             wsBaseUrl: endpoint.wsBaseUrl,
             bearerToken: credential.token,
             connectionMethod: "direct",
+            forwarded,
           });
     return {
       ...authorized,

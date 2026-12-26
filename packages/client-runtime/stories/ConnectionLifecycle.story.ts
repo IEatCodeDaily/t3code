@@ -1100,6 +1100,33 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     );
   });
 
+  it.effect("waits for a slow first iroh dial instead of timing out like a nearby host", () => {
+    const irohUrl = formatIrohUrl({ endpointId: "7a".repeat(32) });
+    const loopback = "http://127.0.0.1:43201";
+    const box = Story.Host.define("env-iroh-slow", {
+      label: "Slow Iroh Box",
+      httpBaseUrl: loopback,
+    });
+
+    return Story.make({
+      name: "iroh-slow-first-dial",
+      hosts: [box],
+      irohGateway: {
+        resolve: () =>
+          Effect.succeed({ httpBaseUrl: `${loopback}/`, wsBaseUrl: "ws://127.0.0.1:43201/" }),
+      },
+    })(
+      Connection.setEndpoint(box, { httpDelay: "4 seconds" }),
+      Story.Client.registerBearer(box, {
+        connectionId: `bearer:${box.environmentId}:${irohUrl}`,
+        httpBaseUrl: irohUrl,
+        wsBaseUrl: irohUrl,
+      }),
+      Connection.stepUntil(box, { step: "500 millis", maxSteps: 40, connected: true }),
+      Story.Client.expectConnected(box, { generation: 1 }),
+    );
+  });
+
   it.effect("learns, refreshes, and drops iroh and re-asks the gateway on wake/network", () => {
     const endpointId = "6f".repeat(32);
     const relayUrl = "https://iroh-learned-relay.example.test";
