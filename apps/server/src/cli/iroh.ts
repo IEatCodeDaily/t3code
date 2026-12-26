@@ -54,7 +54,7 @@ const openForward = (options: Omit<ForwardOptions, "port">, port: number) =>
         cause instanceof Error && "code" in cause && cause.code === "EADDRINUSE"
           ? new LocalPortTakenError({ port })
           : new CliError.UserError({
-              cause: `iroh could not start on this computer: ${cause instanceof Error ? cause.message : String(cause)}`,
+              cause: `Could not open the iroh connection: ${cause instanceof Error ? cause.message : String(cause)}`,
             }),
     }),
     (forward) => Effect.promise(() => forward.close()),
@@ -71,15 +71,16 @@ export const startIrohForward = Effect.fn("iroh.startForward")(function* (input:
     onSome: (port) => openForward(options, port),
     onNone: () =>
       openForward(options, defaultLocalPort(options.remote.endpointId)).pipe(
-        Effect.catchTag("LocalPortTakenError", ({ port }) =>
-          openForward(options, 0).pipe(
-            Effect.tap((opened) =>
-              Console.log(
-                `Port ${port} is in use, so this run uses ${opened.port}. Your browser may ask you to pair again.`,
+        Effect.catchTags({
+          LocalPortTakenError: ({ port }) =>
+            openForward(options, 0).pipe(
+              Effect.tap((opened) =>
+                Console.log(
+                  `Port ${port} is in use, so this run uses ${opened.port}. Your browser may ask you to pair again.`,
+                ),
               ),
             ),
-          ),
-        ),
+        }),
       ),
   });
   const baseUrl = `http://127.0.0.1:${forward.port}`;

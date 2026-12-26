@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the forward is tested against a real HTTP server.
+// oxlint-disable effecttsgo/node-builtin-import -- the forward is tested against a real HTTP server.
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 

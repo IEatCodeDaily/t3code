@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - raw TCP sockets are piped to QUIC streams, with half-close.
+// oxlint-disable effecttsgo/node-builtin-import -- raw TCP sockets are piped to QUIC streams, with half-close.
 import * as NodeNet from "node:net";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
@@ -146,6 +146,7 @@ const withTimeout = async <A>(promise: Promise<A>, ms: number, message: string):
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
+        // oxlint-disable-next-line effecttsgo/global-timers -- this package has no Effect runtime.
         timer = setTimeout(() => reject(new Error(message)), ms);
       }),
     ]);

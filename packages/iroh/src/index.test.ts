@@ -1,4 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off - the forwarder is tested against real HTTP servers and sockets.
+// oxlint-disable effecttsgo/global-fetch -- this package has no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- the forwarder is tested against real HTTP servers and sockets.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
