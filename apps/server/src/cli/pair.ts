@@ -614,14 +614,11 @@ export const pairCommand = Command.make("pair", {
 
       const notes: Array<string> = [];
       let pairingBaseUrl: string;
-      const policy = yield* ManagedPolicy.ManagedPolicy.pipe(Effect.provide(ManagedPolicy.layer));
-      // The policy can be newer than the running server that recorded the address.
       const irohAddress =
-        target.state.irohUrl !== undefined && ManagedLimits.allowsRemoteClients(policy)
-          ? parseIrohUrl(target.state.irohUrl)
-          : null;
+        target.state.irohUrl === undefined ? null : parseIrohUrl(target.state.irohUrl);
       if (flags.tailscale) {
         // Serve stays on after this command exits, so refuse before turning it on.
+        const policy = yield* ManagedPolicy.ManagedPolicy.pipe(Effect.provide(ManagedPolicy.layer));
         if (!ManagedLimits.allowsRemoteClients(policy)) {
           return yield* ManagedLimits.refuseRemoteClients(
             policy,

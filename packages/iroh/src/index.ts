@@ -33,6 +33,7 @@ export interface IrohAddress {
 }
 
 /** The address is well formed but is not a real public key, so retrying cannot help. */
+// oxlint-disable-next-line effecttsgo/extends-native-error -- this package has no Effect runtime.
 export class InvalidIrohAddressError extends Error {}
 
 export interface IrohPath {

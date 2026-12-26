@@ -146,7 +146,8 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
       });
       const forward = yield* Effect.tryPromise({
         try: () => open(origin, address),
-        catch: (cause) => new DesktopIrohResolveError({
+        catch: (cause) =>
+          new DesktopIrohResolveError({
             reason: cause instanceof InvalidIrohAddressError ? "invalid" : "unreachable",
             cause,
           }),

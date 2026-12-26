@@ -136,7 +136,7 @@ export const watchIrohPath = Effect.fn("iroh.watchPath")(function* (
     const now = yield* Clock.currentTimeMillis;
     // A gap this long means the computer slept, and may have woken on another network.
     if (now - checkedAt > 10_000) {
-      yield* Effect.tryPromise(() => forward.networkChange()).pipe(Effect.ignore);
+      yield* Effect.promise(() => forward.networkChange().catch(() => undefined));
     }
     checkedAt = now;
   }

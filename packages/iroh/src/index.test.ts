@@ -117,17 +117,22 @@ it("bounds what a peer can open before signing in", async () => {
     undefined,
     directAddresses.map((value) => value.replace("0.0.0.0", "127.0.0.1")),
   );
-  const refusals: Array<Promise<unknown>> = [];
-  for (let index = 0; index < 5; index++) {
+  const openStreams = async () => {
     const connection = await peer.connect(address, T3_IROH_ALPN);
+    const streams = [];
     for (let count = 0; count < 64; count++) {
       const stream = await connection.openBi();
       await stream.send.writeAll(new Uint8Array([71]));
-      // Streams are accepted in order, so the last connection's are the ones past the limit.
-      if (index === 4) refusals.push(stream.recv.read(1).catch(() => "refused"));
+      streams.push(stream);
     }
-  }
+    return streams;
+  };
+  const held = [];
+  for (let index = 0; index < 4; index++) held.push(...(await openStreams()));
+  // Connections are served side by side, so only streams opened after the host is full must fail.
   await full.promise;
-  expect(new Set(await Promise.all(refusals))).toEqual(new Set(["refused"]));
+  const answers = (await openStreams()).map((stream) => stream.recv.read(1).catch(() => "refused"));
+  expect(new Set(await Promise.all(answers))).toEqual(new Set(["refused"]));
+  expect(held).toHaveLength(256);
   expect(open).toBe(256);
 });

@@ -192,6 +192,11 @@ export function parsePairingUrlFields(
   if (!trimmed) return null;
 
   try {
+    const iroh = parseIrohUrl(trimmed);
+    if (iroh !== null) {
+      const pairingCode = getPairingTokenFromUrl(new URL(trimmed));
+      return pairingCode === null ? null : { host: formatIrohUrl(iroh), pairingCode };
+    }
     const urlLikeInput =
       /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//u.test(trimmed) || trimmed.startsWith("//")
         ? trimmed
@@ -207,9 +212,8 @@ export function parsePairingUrlFields(
 
     const pairingCode = getPairingTokenFromUrl(url);
     if (!pairingCode) return null;
-    const iroh = parseIrohUrl(trimmed);
     return {
-      host: iroh === null ? url.origin : formatIrohUrl(iroh),
+      host: url.origin,
       pairingCode,
     };
   } catch {

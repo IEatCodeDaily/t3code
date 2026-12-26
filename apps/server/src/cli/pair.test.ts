@@ -356,25 +356,6 @@ describe("t3 pair", () => {
         assert.equal(new URL(link).pathname, "/pair");
         assert.include(output, `Iroh app link: ${buildPairingAppLink(link)}`);
 
-        const policyPath = NodePath.join(baseDir, "policy.json");
-        NodeFS.writeFileSync(
-          policyPath,
-          JSON.stringify({
-            schemaVersion: 1,
-            organization: "Example Corp",
-            limits: { clients: ["desktop", "local-browser"] },
-          }),
-        );
-        const denied = yield* pairWith(formatIrohUrl(address)).pipe(
-          Effect.provide(
-            ConfigProvider.layer(
-              ConfigProvider.fromEnv({ env: { T3CODE_DEV_MANAGED_POLICY_PATH: policyPath } }),
-            ),
-          ),
-        );
-        assert.include(denied, `Pairing URL: ${origin}/pair#token=`);
-        assert.notInclude(denied, "Iroh");
-
         const invalid = yield* pairWith("not-an-iroh-url");
         assert.include(invalid, `Pairing URL: ${origin}/pair#token=`);
         assert.notInclude(invalid, "Iroh");

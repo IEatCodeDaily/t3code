@@ -1048,58 +1048,61 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     },
   );
 
-  it.effect("falls back when an iroh route has no gateway and explains an iroh-only failure", () => {
-    const idFallback = "4d".repeat(32);
-    const idOnly = "5e".repeat(32);
-    const relayUrl = "https://iroh-fallback-relay.example.test";
-    const fallbackBox = Story.Host.define("env-iroh-fallback", {
-      label: "Fallback Box",
-      httpBaseUrl: relayUrl,
-      dpopEnabled: true,
-    });
-    const irohOnlyBox = Story.Host.define("env-iroh-only", {
-      label: "Iroh Only Box",
-      httpBaseUrl: "http://127.0.0.1:43099",
-    });
+  it.effect(
+    "falls back when an iroh route has no gateway and explains an iroh-only failure",
+    () => {
+      const idFallback = "4d".repeat(32);
+      const idOnly = "5e".repeat(32);
+      const relayUrl = "https://iroh-fallback-relay.example.test";
+      const fallbackBox = Story.Host.define("env-iroh-fallback", {
+        label: "Fallback Box",
+        httpBaseUrl: relayUrl,
+        dpopEnabled: true,
+      });
+      const irohOnlyBox = Story.Host.define("env-iroh-only", {
+        label: "Iroh Only Box",
+        httpBaseUrl: "http://127.0.0.1:43099",
+      });
 
-    return Story.make({
-      name: "iroh-no-gateway-fallback-and-unsupported",
-      initialCloudAccount: { accountId: "account-1" },
-      hosts: [fallbackBox, irohOnlyBox],
-    })(
-      Story.Relay.linkHost(fallbackBox, { httpBaseUrl: relayUrl }),
-      Story.Client.registerRelay(fallbackBox),
-      Story.Client.registerBearer(fallbackBox, {
-        connectionId: `bearer:${fallbackBox.environmentId}:iroh://${idFallback}`,
-        httpBaseUrl: formatIrohUrl({ endpointId: idFallback }),
-        wsBaseUrl: formatIrohUrl({ endpointId: idFallback }),
-        bearerToken: "unused-iroh-token",
-      }),
-      Story.Client.awaitConnected(fallbackBox, { minGeneration: 1 }),
-      Connection.expectState(fallbackBox, {
-        phase: "connected",
-        prepared: { httpBaseUrl: relayUrl },
-      }),
+      return Story.make({
+        name: "iroh-no-gateway-fallback-and-unsupported",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [fallbackBox, irohOnlyBox],
+      })(
+        Story.Relay.linkHost(fallbackBox, { httpBaseUrl: relayUrl }),
+        Story.Client.registerRelay(fallbackBox),
+        Story.Client.registerBearer(fallbackBox, {
+          connectionId: `bearer:${fallbackBox.environmentId}:iroh://${idFallback}`,
+          httpBaseUrl: formatIrohUrl({ endpointId: idFallback }),
+          wsBaseUrl: formatIrohUrl({ endpointId: idFallback }),
+          bearerToken: "unused-iroh-token",
+        }),
+        Story.Client.awaitConnected(fallbackBox, { minGeneration: 1 }),
+        Connection.expectState(fallbackBox, {
+          phase: "connected",
+          prepared: { httpBaseUrl: relayUrl },
+        }),
 
-      Story.Client.registerBearer(irohOnlyBox, {
-        connectionId: `bearer:${irohOnlyBox.environmentId}:iroh://${idOnly}`,
-        httpBaseUrl: formatIrohUrl({ endpointId: idOnly }),
-        wsBaseUrl: formatIrohUrl({ endpointId: idOnly }),
-        bearerToken: "unused-iroh-token",
-      }),
-      Story.Client.awaitPhase(irohOnlyBox, "blocked"),
-      Story.settle(12),
-      // The device lacks iroh; the server is not out of date, and the switch must stay usable.
-      Connection.expectEntry(irohOnlyBox, { enabled: true, unsupported: false }),
-      Connection.expectState(irohOnlyBox, {
-        failure: { tag: "ConnectionBlockedError", reason: "unsupported" },
-        presented: {
-          phase: "error",
-          error: "Iroh connections are not available in this client.",
-        },
-      }),
-    );
-  });
+        Story.Client.registerBearer(irohOnlyBox, {
+          connectionId: `bearer:${irohOnlyBox.environmentId}:iroh://${idOnly}`,
+          httpBaseUrl: formatIrohUrl({ endpointId: idOnly }),
+          wsBaseUrl: formatIrohUrl({ endpointId: idOnly }),
+          bearerToken: "unused-iroh-token",
+        }),
+        Story.Client.awaitPhase(irohOnlyBox, "blocked"),
+        Story.settle(12),
+        // The device lacks iroh; the server is not out of date, and the switch must stay usable.
+        Connection.expectEntry(irohOnlyBox, { enabled: true, unsupported: false }),
+        Connection.expectState(irohOnlyBox, {
+          failure: { tag: "ConnectionBlockedError", reason: "unsupported" },
+          presented: {
+            phase: "error",
+            error: "Iroh connections are not available in this client.",
+          },
+        }),
+      );
+    },
+  );
 
   it.effect("keeps retrying an offline route beside an iroh route this device cannot use", () => {
     const publicUrl = "https://iroh-sibling.example.test";
