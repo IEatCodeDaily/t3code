@@ -527,7 +527,7 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         Story.Client.pair(hostB, { pairingUrl: appLinkB }),
         Story.Client.awaitConnected(hostB, { minGeneration: 1 }),
 
-        Story.expect("saved profiles store canonical iroh URLs and distinct origins", (state) =>
+        Story.do("saved profiles store canonical iroh URLs and distinct origins", (state) =>
           Effect.gen(function* () {
             const entries = yield* SubscriptionRef.get(state.registry().entries);
             const entryA = entries.get(hostA.environmentId)!;
@@ -595,11 +595,9 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
       name: "iroh-pairing-without-gateway",
       hosts: [host],
     })(
-      Story.expect("pairing fails with unsupported and reaches returns false", (state) =>
+      Story.do("pairing fails with unsupported and reaches returns false", (state) =>
         Effect.gen(function* () {
-          const exit = yield* Effect.exit(
-            state.onboarding().registerPairing({ pairingUrl: link }),
-          );
+          const exit = yield* Effect.exit(state.onboarding().registerPairing({ pairingUrl: link }));
           expect(Exit.isFailure(exit)).toBe(true);
           const reason = Exit.isFailure(exit) ? exit.cause.reasons[0] : undefined;
           expect(reason?._tag).toBe("Fail");
@@ -608,9 +606,7 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
               _tag: "ConnectionBlockedError",
               reason: "unsupported",
             });
-            expect(String(reason.error.message).toLowerCase()).toContain(
-              "not available in this client",
-            );
+            expect(reason.error.message.toLowerCase()).toContain("not available in this client");
           }
           expect(state.host(host).httpRequests).toHaveLength(0);
           expect(

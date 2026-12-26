@@ -102,7 +102,7 @@ export interface ClientStoryOptions {
   /** Optional custom Effect layer merged into the client runtime (e.g. Tracer, Logger). */
   readonly extraLayer?: Layer.Layer<never>;
   /** Fake `IrohGateway` for stories testing `iroh://` routes; omitted defaults to `null`. */
-  readonly irohGateway?: ClientCapabilities.IrohGateway["Service"];
+  readonly irohGateway?: Context.Service.Shape<typeof ClientCapabilities.IrohGateway>;
 }
 
 export type StoryRuntimeServices =
