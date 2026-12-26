@@ -379,6 +379,9 @@ export function applyServerConfigProjection(
             ),
           };
         }
+        if (payload.irohFailure !== undefined) {
+          next = { ...next, irohFailure: payload.irohFailure };
+        }
         if (payload.directEndpoints !== undefined) {
           next = {
             ...next,

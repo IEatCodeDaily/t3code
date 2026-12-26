@@ -1,4 +1,4 @@
-import type { ServerDirectEndpoint } from "@t3tools/contracts/server";
+import type { ServerDirectEndpoint, ServerIrohFailure } from "@t3tools/contracts/server";
 import {
   buildTailscaleHttpsBaseUrl,
   probeTailscaleHttpsEndpoint,
@@ -50,7 +50,7 @@ export class DirectEndpoints extends Context.Service<
   {
     readonly resolveAvailable: () => Effect.Effect<ReadonlyArray<ServerDirectEndpoint>>;
     readonly resolve: () => Effect.Effect<ReadonlyArray<ServerDirectEndpoint>>;
-    readonly irohUrls?: Stream.Stream<string | null>;
+    readonly irohStates?: Stream.Stream<IrohHost.State>;
   }
 >()("t3/environment/DirectEndpoints") {}
 
@@ -312,7 +312,7 @@ export const make = Effect.gen(function* () {
   });
 
   return DirectEndpoints.of({
-    irohUrls: Option.isSome(iroh) ? iroh.value.urls : Stream.succeed(null),
+    ...(Option.isSome(iroh) ? { irohStates: iroh.value.changes } : {}),
     resolveAvailable,
     resolve: Effect.fn("DirectEndpoints.resolve")(function () {
       return resolve;
@@ -321,6 +321,19 @@ export const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(DirectEndpoints, make);
+
+export interface DirectDiscovery {
+  readonly directEndpoints: ReadonlyArray<ServerDirectEndpoint>;
+  readonly irohFailure: ServerIrohFailure | null;
+}
+
+/** A policy refusal is left out: clients already show who manages the setting. */
+const irohFailure = (state: IrohHost.State): ServerIrohFailure | null =>
+  state.status !== "failed" || state.reason === "policy"
+    ? null
+    : state.reason === "settings"
+      ? "settings"
+      : "start";
 
 /**
  * Starts one full discovery in the caller's scope for a config subscription.
@@ -341,13 +354,19 @@ export const startDiscovery = Effect.fn("DirectEndpoints.startDiscovery")(functi
       return Effect.race(Fiber.join(discovery), service.resolveAvailable());
     }),
     updates: Stream.fromEffect(Fiber.join(discovery)).pipe(
-      Stream.flatMap((endpoints) => {
-        if (!service.irohUrls) return Stream.succeed(endpoints);
+      Stream.flatMap((endpoints): Stream.Stream<DirectDiscovery> => {
+        if (!service.irohStates) {
+          return Stream.succeed({ directEndpoints: endpoints, irohFailure: null });
+        }
         const bound = endpoints.filter((endpoint) => endpoint.kind !== "iroh");
-        return service.irohUrls.pipe(
-          Stream.map((httpBaseUrl) =>
-            httpBaseUrl ? [...bound, { kind: "iroh" as const, httpBaseUrl }] : bound,
-          ),
+        return service.irohStates.pipe(
+          Stream.map((state) => ({
+            directEndpoints:
+              state.status === "ready"
+                ? [...bound, { kind: "iroh" as const, httpBaseUrl: state.url }]
+                : bound,
+            irohFailure: irohFailure(state),
+          })),
         );
       }),
     ),

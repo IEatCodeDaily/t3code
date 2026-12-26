@@ -2615,7 +2615,12 @@ export function requiredScopesForServerSettingsPatch(
   let changesAccess = false;
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;
-    if (key === "requireConnectDeviceApproval" || key === "enablePreviewTunnel") {
+    if (
+      key === "requireConnectDeviceApproval" ||
+      key === "enablePreviewTunnel" ||
+      key === "irohEnabled" ||
+      key === "irohRelayUrls"
+    ) {
       changesAccess = true;
     } else if (
       key === "providers" ||

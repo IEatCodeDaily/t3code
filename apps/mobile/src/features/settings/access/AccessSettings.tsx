@@ -3,13 +3,14 @@ import { useFocusEffect } from "@react-navigation/native";
 import {
   ACCESS_SETTINGS,
   type AccessSettingId,
+  accessSettingOffQuestion,
   accessSettingPresence,
+  accessSettingProblem,
   accessSettingTarget,
   type AccessSettingsEnvironment,
   createAccessSettingsAtom,
   createAccessSettingWriter,
   isAccessSettingSaving,
-  tunnelOffQuestion,
   tunnelProblems,
 } from "@t3tools/client-runtime/access-settings";
 import type { AccessEnvironment } from "@t3tools/client-runtime/access-matrix";
@@ -82,6 +83,7 @@ const {
 const ICONS: Record<AccessSettingId, AppSymbolName> = {
   approval: "checkmark.shield",
   tunnel: "globe",
+  iroh: "point.3.connected.trianglepath.dotted",
   preview: "desktopcomputer",
   activity: "bell.badge",
   webhooks: "tray.and.arrow.down",
@@ -204,14 +206,15 @@ function AccessSwitch(props: {
   const change = (on: boolean) => {
     const environments = state.writes(on);
     const question =
-      id === "tunnel" && !on
-        ? tunnelOffQuestion(
+      on
+        ? null
+        : accessSettingOffQuestion(
+            id,
             settings.filter(({ environment }) =>
               environments.some(({ environmentId }) => environmentId === environment.environmentId),
             ),
             messages,
-          )
-        : null;
+          );
     if (question === null) return void save(environments, on);
     void Dialog.confirm({
       title: question.title,
@@ -225,7 +228,7 @@ function AccessSwitch(props: {
     <ScopedSwitchRow
       icon={ICONS[id]}
       label={label}
-      description={props.description}
+      description={accessSettingProblem(id, settings, messages) ?? props.description}
       state={state}
       saving={saving}
       onChange={change}

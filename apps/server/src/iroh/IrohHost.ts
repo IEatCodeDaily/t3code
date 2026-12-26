@@ -63,7 +63,10 @@ export const make = Effect.fn("IrohHost.make")(function* (
 
   const serve = Effect.fn("IrohHost.serve")(
     function* (relayUrls: ReadonlyArray<string>) {
-      yield* SubscriptionRef.set(state, { status: "starting" });
+      // A retry stays "failed" until it works, so the reason does not blink on and off.
+      yield* SubscriptionRef.update(state, (current) =>
+        current.status === "failed" ? current : { status: "starting" },
+      );
       const secretKey = yield* secrets
         .getOrCreateRandom("iroh-host-key", 32)
         .pipe(Effect.orElseSucceed(() => null));

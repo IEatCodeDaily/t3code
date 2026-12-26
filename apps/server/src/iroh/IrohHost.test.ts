@@ -151,7 +151,7 @@ it.effect("survives native bind failure and can be switched off", () =>
   }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
 );
 
-it.effect("refreshes iroh alongside settled LAN endpoints even if the snapshot is stale", () =>
+it.effect("refreshes iroh and why it failed alongside settled LAN endpoints", () =>
   Effect.gen(function* () {
     const url = `iroh://${"b".repeat(64)}/`;
     const lan = { kind: "lan" as const, httpBaseUrl: "http://192.168.1.2:3773/" };
@@ -159,10 +159,18 @@ it.effect("refreshes iroh alongside settled LAN endpoints even if the snapshot i
     const discovery = yield* DirectEndpoints.startDiscovery({
       resolve: () => Effect.succeed([lan, iroh]),
       resolveAvailable: () => Effect.succeed([lan, iroh]),
-      irohUrls: Stream.make(null, url, null),
+      irohStates: Stream.make<Array<IrohHost.State>>(
+        { status: "failed", reason: "bind" },
+        { status: "ready", url },
+        { status: "failed", reason: "policy" },
+      ),
     });
     expect(yield* discovery.initial).toEqual([lan, iroh]);
-    expect(yield* Stream.runCollect(discovery.updates)).toEqual([[lan], [lan, iroh], [lan]]);
+    expect(yield* Stream.runCollect(discovery.updates)).toEqual([
+      { directEndpoints: [lan], irohFailure: "start" },
+      { directEndpoints: [lan, iroh], irohFailure: null },
+      { directEndpoints: [lan], irohFailure: null },
+    ]);
   }),
 );
 

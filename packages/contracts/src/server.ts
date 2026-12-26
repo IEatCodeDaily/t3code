@@ -1186,6 +1186,10 @@ export const ServerDirectEndpoint = Schema.Struct({
 });
 export type ServerDirectEndpoint = typeof ServerDirectEndpoint.Type;
 
+/** Why iroh is on but not running: its relay addresses are not usable, or it could not start. */
+export const ServerIrohFailure = Schema.Literals(["settings", "start"]);
+export type ServerIrohFailure = typeof ServerIrohFailure.Type;
+
 /**
  * A stretch where the server's event loop could not run, so it answered
  * nothing and clients may have dropped the connection.
@@ -1221,6 +1225,7 @@ export const ServerConfig = Schema.Struct({
   remoteOpenTargets: Schema.optionalKey(ForwardCompatibleArray(RemoteOpenTarget)),
   /** Hints only; verify each address answers as this environment. */
   directEndpoints: Schema.optionalKey(ForwardCompatibleArray(ServerDirectEndpoint)),
+  irohFailure: Schema.optionalKey(Schema.NullOr(ServerIrohFailure)),
   observability: ServerObservability,
   settings: ServerSettingsFullWire,
   /** Present when an administrator's policy file manages this environment. */
@@ -1614,6 +1619,7 @@ export const ServerConfigDiscoveryUpdatedPayload = Schema.Struct({
   shellRevealInFileManagerKind: Schema.optionalKey(FileManagerRevealKind),
   remoteOpenTargets: Schema.optionalKey(ForwardCompatibleArray(RemoteOpenTarget)),
   directEndpoints: Schema.optionalKey(ForwardCompatibleArray(ServerDirectEndpoint)),
+  irohFailure: Schema.optionalKey(Schema.NullOr(ServerIrohFailure)),
 });
 export type ServerConfigDiscoveryUpdatedPayload = typeof ServerConfigDiscoveryUpdatedPayload.Type;
 

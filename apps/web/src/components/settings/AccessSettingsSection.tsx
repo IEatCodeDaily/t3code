@@ -7,13 +7,14 @@ import {
 import {
   ACCESS_SETTINGS,
   type AccessSettingId,
+  accessSettingOffQuestion,
   accessSettingPresence,
+  accessSettingProblem,
   accessSettingTarget,
   type AccessSettingsEnvironment,
   createAccessSettingsAtom,
   createAccessSettingWriter,
   isAccessSettingSaving,
-  tunnelOffQuestion,
   tunnelProblems,
 } from "@t3tools/client-runtime/access-settings";
 import {
@@ -25,7 +26,7 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import { scopedSwitch } from "@t3tools/client-runtime/scoped-switch";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { cloudLinkCommands } from "../../cloud/linkEnvironmentAtoms";
@@ -94,10 +95,31 @@ export function useAccessSettingsEnvironment(environmentId: EnvironmentId) {
 const SEARCH_IDS = {
   approval: "connect-device-approval",
   tunnel: "t3-connect",
+  iroh: "iroh-connections",
   preview: "preview-tunnel",
   activity: "publish-agent-activity",
   webhooks: "hold-webhooks-while-offline",
 } as const satisfies Record<AccessSettingId, string>;
+
+const IROH_DESCRIPTION = msg(
+  "Lets your paired devices reach an environment from any network, without T3 Connect or a VPN. Traffic goes straight between devices when it can, and through a relay when it can't.",
+);
+
+/** One environment's iroh switch, where the page shows only that environment. */
+export function IrohSettingRow({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const m = useMessages();
+  const setting = useSearchableSetting();
+  const entry = useAccessSettingsEnvironment(environmentId);
+  if (entry === undefined || accessSettingPresence("iroh", [entry]) !== "shown") return null;
+  return (
+    <AccessSwitch
+      id="iroh"
+      title={setting(SEARCH_IDS.iroh).title}
+      description={m(IROH_DESCRIPTION)}
+      settings={[entry]}
+    />
+  );
+}
 
 /** Switches that write to every environment at once, and what this client may do on each. */
 export function AccessSettingsSection() {
@@ -113,6 +135,7 @@ export function AccessSettingsSection() {
   const descriptions: Record<AccessSettingId, string> = {
     approval: gt`Devices that sign in to your T3 Connect account wait until someone already connected approves them.`,
     tunnel: gt`Makes environments available to your other devices through T3 Connect.`,
+    iroh: m(IROH_DESCRIPTION),
     preview: gt`Lets other devices open an environment's local servers. Off: browser tabs stream from it instead.`,
     activity: gt`Sends activity to mobile notifications and Live Activities. Works without T3 Connect.`,
     webhooks: gt`Keeps webhook requests for up to 24 hours while an environment is offline, then delivers them.`,
@@ -128,7 +151,7 @@ export function AccessSettingsSection() {
           const { title } = setting(SEARCH_IDS[id]);
           const presence = accessSettingPresence(id, settings);
           if (presence === "hidden") return null;
-          if (id !== "approval" && id !== "preview" && !signedIn) {
+          if (id !== "approval" && id !== "iroh" && id !== "preview" && !signedIn) {
             return id === "tunnel" ? (
               <SettingsRow
                 key={id}
@@ -302,14 +325,15 @@ function AccessSwitch(props: {
   const change = async (on: boolean) => {
     const environments = state.writes(on);
     const question =
-      id === "tunnel" && !on
-        ? tunnelOffQuestion(
+      on
+        ? null
+        : accessSettingOffQuestion(
+            id,
             settings.filter(({ environment }) =>
               environments.some(({ environmentId }) => environmentId === environment.environmentId),
             ),
             m,
-          )
-        : null;
+          );
     if (question !== null) {
       const confirmed = await requestConfirmDialog(`${question.title}\n${question.message}`, {
         variant: "destructive",
@@ -318,16 +342,24 @@ function AccessSwitch(props: {
     }
     await save(environments, on);
   };
+  const problem = accessSettingProblem(id, settings, m);
   const slow = useDelayedStatus(id, saving ? true : null, 500) !== null;
   return (
     <SettingsRow
       title={title}
       description={props.description}
       status={
-        state.note === null ? null : (
-          <span className="block whitespace-pre-line text-muted-foreground">
-            {state.mixed ? state.note : (state.details ?? state.note)}
-          </span>
+        state.note === null && problem === null ? null : (
+          <>
+            {state.note === null ? null : (
+              <span className="block whitespace-pre-line text-muted-foreground">
+                {state.mixed ? state.note : (state.details ?? state.note)}
+              </span>
+            )}
+            {problem === null ? null : (
+              <span className="block whitespace-pre-line text-destructive">{problem}</span>
+            )}
+          </>
         )
       }
       control={

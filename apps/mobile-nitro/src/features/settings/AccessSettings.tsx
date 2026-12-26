@@ -2,13 +2,14 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   ACCESS_SETTINGS,
   type AccessSettingId,
+  accessSettingOffQuestion,
   accessSettingPresence,
+  accessSettingProblem,
   accessSettingTarget,
   type AccessSettingsEnvironment,
   createAccessSettingsAtom,
   createAccessSettingWriter,
   isAccessSettingSaving,
-  tunnelOffQuestion,
   tunnelProblems,
 } from "@t3tools/client-runtime/access-settings";
 import type { AccessEnvironment } from "@t3tools/client-runtime/access-matrix";
@@ -79,6 +80,7 @@ const {
 const ICONS: Record<AccessSettingId, string> = {
   approval: "checkmark.shield",
   tunnel: "globe",
+  iroh: "point.3.connected.trianglepath.dotted",
   preview: "desktopcomputer",
   activity: "bell.badge",
   webhooks: "tray.and.arrow.down",
@@ -215,14 +217,15 @@ function AccessSwitch(props: {
   const change = async (on: boolean) => {
     const environments = state.writes(on);
     const question =
-      id === "tunnel" && !on
-        ? tunnelOffQuestion(
+      on
+        ? null
+        : accessSettingOffQuestion(
+            id,
             settings.filter(({ environment }) =>
               environments.some(({ environmentId }) => environmentId === environment.environmentId),
             ),
             m,
-          )
-        : null;
+          );
     if (question !== null) {
       const confirmed = await confirmAlert({
         title: question.title,
@@ -238,7 +241,7 @@ function AccessSwitch(props: {
     <ScopedToggleRow
       icon={ICONS[id]}
       title={label}
-      description={props.description}
+      description={accessSettingProblem(id, settings, m) ?? props.description}
       state={state}
       saving={saving}
       onChange={(on) => void change(on)}

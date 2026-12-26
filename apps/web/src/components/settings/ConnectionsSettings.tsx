@@ -141,7 +141,11 @@ import {
   NetworkAccessDescription,
 } from "./AuthorizedClientsSettings";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { ACCESS_SETTINGS_SECTION_ID, AccessSettingsSection } from "./AccessSettingsSection";
+import {
+  ACCESS_SETTINGS_SECTION_ID,
+  AccessSettingsSection,
+  IrohSettingRow,
+} from "./AccessSettingsSection";
 import {
   AccessClientsSettings,
   ALL_CLIENTS_SECTION_ID,
@@ -1290,6 +1294,9 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             {isPrimaryAccess && accessEnvironment ? (
               <LocalEnvironmentMcpUrlRow entry={accessEnvironment.entry} />
             ) : null}
+            {accessEnvironmentId === null ? null : (
+              <IrohSettingRow environmentId={accessEnvironmentId} />
+            )}
             {accessServerConfig?.environment.capabilities.previewTunnelSetting ? (
               <SettingsRow
                 title={searchableSetting("preview-tunnel").title}

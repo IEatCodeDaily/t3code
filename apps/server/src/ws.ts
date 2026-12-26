@@ -434,7 +434,7 @@ const withLateConfigDiscovery = <E, R>(
   liveUpdates: Stream.Stream<ServerConfigStreamEvent, E, R>,
   launcher: EditorDiscovery,
   remoteOpenTargets: Pick<RemoteOpenTargets.RemoteOpenTargets["Service"], "resolveTargets">,
-  directEndpoints: Stream.Stream<ReadonlyArray<ServerDirectEndpoint>>,
+  directEndpoints: Stream.Stream<DirectEndpoints.DirectDiscovery>,
   environmentLabel: Effect.Effect<string>,
   scratchRoot: Effect.Effect<Option.Option<string>>,
   options?: { readonly discoveryDeltas?: boolean },
@@ -490,7 +490,7 @@ const withLateConfigDiscovery = <E, R>(
 
   const lateDirectEndpoints = directEndpoints.pipe(
     Stream.catchCause(() => Stream.empty),
-    Stream.map((endpoints) => ({ type: "directEndpointsResolved" as const, endpoints })),
+    Stream.map((found) => ({ type: "directEndpointsResolved" as const, found })),
   );
 
   // A Git check that timed out during the snapshot left scratch off; deliver it once Git answers.
@@ -547,10 +547,14 @@ const withLateConfigDiscovery = <E, R>(
             ];
           }
           case "directEndpointsResolved": {
-            if (JSON.stringify(current.directEndpoints ?? []) === JSON.stringify(event.endpoints)) {
+            if (
+              JSON.stringify(current.directEndpoints ?? []) ===
+                JSON.stringify(event.found.directEndpoints) &&
+              (current.irohFailure ?? null) === event.found.irohFailure
+            ) {
               return [current, []];
             }
-            const next = { ...current, directEndpoints: event.endpoints };
+            const next = { ...current, ...event.found };
             return [
               next,
               [
@@ -558,7 +562,7 @@ const withLateConfigDiscovery = <E, R>(
                   ? {
                       version: 1,
                       type: "discoveryUpdated",
-                      payload: { directEndpoints: event.endpoints },
+                      payload: event.found,
                     }
                   : { version: 1, type: "snapshot", config: next },
               ],

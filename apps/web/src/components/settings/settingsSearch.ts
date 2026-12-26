@@ -1747,6 +1747,13 @@ const SETTINGS_SEARCH_ITEMS = [
     cloudOnly: true,
   },
   {
+    id: "iroh-connections",
+    title: msg("Iroh connections"),
+    to: "/settings/access",
+    targetId: "access-settings",
+    searchTerms: [msg("peer to peer p2p quic direct remote access relay any network without vpn")],
+  },
+  {
     id: "preview-tunnel",
     title: msg("Preview tunnel"),
     to: "/settings/access",
