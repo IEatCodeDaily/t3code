@@ -1,4 +1,5 @@
 import { ConnectionBlockedError, irohUnavailableError } from "@t3tools/client-runtime/connection";
+import { type Marked, translatableDetail } from "@t3tools/client-runtime/errors";
 import { parseIrohUrl } from "@t3tools/shared/irohUrl";
 import * as Effect from "effect/Effect";
 
@@ -8,14 +9,13 @@ export interface NativeIroh {
   stop(endpointId: string): Promise<void>;
 }
 
-const invalidAddress = () =>
-  new ConnectionBlockedError({
-    reason: "configuration",
-    detail: "That iroh address is not valid.",
-  });
-
-export function makeIrohGateway(native: NativeIroh | null) {
+export function makeIrohGateway(native: NativeIroh | null, invalidAddressMessage: Marked) {
   if (!native) return null;
+  const invalidAddress = () =>
+    new ConnectionBlockedError({
+      reason: "configuration",
+      ...translatableDetail(invalidAddressMessage),
+    });
   return {
     networkChange: Effect.tryPromise({
       try: () => native.networkChange(),

@@ -38,7 +38,10 @@ const mobileNetworkState = createMobileNetworkState({
 const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
 
-const irohGateway = makeIrohGateway(requireOptionalNativeModule<NativeIroh>("T3Iroh"));
+const irohGateway = makeIrohGateway(
+  requireOptionalNativeModule<NativeIroh>("T3Iroh"),
+  msg("That iroh address is not valid."),
+);
 
 const layerWakeups = Wakeups.layer({
   changes: Stream.mergeAll(

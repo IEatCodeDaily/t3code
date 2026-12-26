@@ -126,6 +126,7 @@ const irohGateway = makeIrohGateway(
         stop: (id) => device.stopIroh(id),
       }
     : null,
+  msg("That iroh address is not valid."),
 );
 
 const layerWakeups = Wakeups.layer({
