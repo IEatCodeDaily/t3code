@@ -47,7 +47,14 @@ export const irohConnectCommand = Command.make("connect", {
       const forward = yield* Effect.acquireUseRelease(
         Effect.promise(() =>
           iroh.forwardIroh({
-            remote: { endpointId: address.endpointId, ...(relayUrls?.[0] ? { relayUrl: relayUrls[0] } : address.relayUrl ? { relayUrl: address.relayUrl } : {}) },
+            remote: {
+              endpointId: address.endpointId,
+              ...(relayUrls?.[0]
+                ? { relayUrl: relayUrls[0] }
+                : address.relayUrl
+                  ? { relayUrl: address.relayUrl }
+                  : {}),
+            },
             ...(relayUrls === undefined ? {} : { relayUrls }),
             port: port === 0 ? endpointIdPort(address.endpointId) : port,
           }),
