@@ -139,12 +139,11 @@ const makeBearerBroker = Effect.fn("clientRuntime.connection.broker.makeBearer")
       });
     }
     const forwarded = parseIrohUrl(profile.httpBaseUrl) !== null;
-    const endpoint =
-      !forwarded
-        ? { httpBaseUrl: profile.httpBaseUrl, wsBaseUrl: profile.wsBaseUrl }
-        : iroh === null
-          ? yield* irohUnavailableError()
-          : yield* iroh.resolve(profile.httpBaseUrl);
+    const endpoint = !forwarded
+      ? { httpBaseUrl: profile.httpBaseUrl, wsBaseUrl: profile.wsBaseUrl }
+      : iroh === null
+        ? yield* irohUnavailableError()
+        : yield* iroh.resolve(profile.httpBaseUrl);
     if (profile.authorization === "t3-connect") {
       const authorized = yield* remote.authorizeDpop({
         expectedEnvironmentId: target.environmentId,
