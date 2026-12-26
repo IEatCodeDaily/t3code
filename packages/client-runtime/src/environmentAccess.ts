@@ -456,7 +456,7 @@ export function selectPairingEndpoint(
   }
   return (
     availableEndpoints.find((endpoint) => endpoint.isDefault) ??
-    // Phones and browsers cannot open an iroh link, so it is the default only when nothing else is.
+    // Browsers cannot open an iroh link, so it is the default only when nothing else is.
     availableEndpoints.find(
       (endpoint) =>
         endpoint.reachability !== "loopback" && parseIrohUrl(endpoint.httpBaseUrl) === null,
@@ -546,7 +546,7 @@ function endpointShareHint(endpoint: AdvertisedEndpoint, url: string, resolve: M
     return resolve(msg("Opens the hosted app, no install needed"));
   }
   if (parseIrohUrl(endpoint.httpBaseUrl) !== null) {
-    return resolve(msg("The T3 Code desktop app, on any network"));
+    return resolve(msg("The T3 Code app, on any network"));
   }
   switch (endpoint.reachability) {
     case "lan":
