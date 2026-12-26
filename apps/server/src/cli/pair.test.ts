@@ -41,8 +41,10 @@ import {
 import { resolveHostCliCommand } from "./invocation.ts";
 import { ServePortOccupiedError } from "./pair.ts";
 
-import packageJson from "../../package.json" with { type: "json" };
+import { parseIrohUrl } from "@t3tools/shared/irohUrl";
 import { buildPairingAppLink } from "@t3tools/shared/remote";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,
@@ -290,24 +292,23 @@ describe("t3 pair", () => {
               },
               port,
             })),
-            irohUrl: `iroh://${"a".repeat(64)}/?relay=https%3A%2F%2Frelay.example%2F`,
           },
         });
 
         const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
 
         assert.include(output, `Pairing with pair-test (${origin})`);
+        assert.include(output, `Pairing URL: ${origin}/pair#token=`);
+        assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
+        const { command: upCommand } = yield* resolveHostCliCommand("up", ["--base-dir", baseDir]);
         assert.include(
           output,
-          `Pairing URL: iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example%2F#token=`,
+          `only reachable from this machine. To reach it from your other devices, run \`${upCommand}\``,
         );
-        assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
-        assert.notInclude(output, "only reachable from this machine");
 
         const token = /#token=([A-Z2-9]+)/.exec(output)?.[1];
         assert.isString(token);
-        const pairingUrl = `iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example%2F#token=${token}`;
-        assert.include(output, `App link: ${buildPairingAppLink(pairingUrl)}`);
+        assert.include(output, `App link: ${buildPairingAppLink(`${origin}/pair#token=${token}`)}`);
 
         const listed = yield* captureStdout(
           runCli(["auth", "pairing", "list", "--base-dir", baseDir, "--json"]),
@@ -334,6 +335,62 @@ describe("t3 pair", () => {
         send: () => false,
         on: () => undefined,
         off: () => undefined,
+      }),
+    ),
+  );
+
+  it.effect("prints the iroh pairing URL alongside the regular QR and URL", () =>
+    withDescriptorServer((origin) =>
+      Effect.gen(function* () {
+        const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-iroh-test-"));
+        const endpointId = "a".repeat(64);
+        const relayUrl = "https://relay.example/";
+        const irohUrl = `iroh://${endpointId}/?relay=${encodeURIComponent(relayUrl)}`;
+        yield* persistServerRuntimeState({
+          path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+          state: {
+            ...(yield* makePersistedServerRuntimeState({
+              config: { host: "127.0.0.1", privateNetworkOnly: false, devUrl: undefined },
+              port: Number(new URL(origin).port),
+            })),
+            irohUrl,
+          },
+        });
+
+        const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir, "--tailscale"]));
+        const link = /Iroh pairing URL: (\S+)/.exec(output)?.[1];
+        assert.isString(link);
+        const parsed = parseIrohUrl(link);
+        assert.deepEqual(parsed, { endpointId, relayUrl });
+        const regularUrl = /Pairing URL: (\S+)/.exec(output)?.[1];
+        assert.isString(regularUrl);
+        assert.include(output, `App link: ${buildPairingAppLink(regularUrl)}`);
+        assert.include(output, `Iroh app link: ${buildPairingAppLink(link)}`);
+        assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
+      }),
+    ),
+  );
+
+  it.effect("ignores an invalid persisted iroh URL and preserves regular pairing output", () =>
+    withDescriptorServer((origin) =>
+      Effect.gen(function* () {
+        const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-bad-iroh-test-"));
+        yield* persistServerRuntimeState({
+          path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+          state: {
+            ...(yield* makePersistedServerRuntimeState({
+              config: { host: "127.0.0.1", privateNetworkOnly: false, devUrl: undefined },
+              port: Number(new URL(origin).port),
+            })),
+            irohUrl: "not-an-iroh-url",
+          },
+        });
+
+        const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
+        assert.include(output, `Pairing URL: ${origin}/pair#token=`);
+        assert.include(output, `App link: ${buildPairingAppLink(`${origin}/pair#token=${/#token=([A-Z2-9]+)/.exec(output)?.[1]}`)}`);
+        assert.notInclude(output, "Iroh pairing URL:");
+        assert.notInclude(output, "Iroh app link:");
       }),
     ),
   );

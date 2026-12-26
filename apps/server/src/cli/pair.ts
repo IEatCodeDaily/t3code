@@ -256,6 +256,7 @@ const formatPairOutput = (input: {
   readonly serverLabel: string;
   readonly origin: string;
   readonly pairingUrl: string;
+  readonly irohPairingUrl?: string;
   readonly token: string;
   readonly expiresAt: DateTime.Utc;
   readonly notes: ReadonlyArray<string>;
@@ -267,6 +268,12 @@ const formatPairOutput = (input: {
     "",
     `Pairing URL: ${input.pairingUrl}`,
     `App link: ${buildPairingAppLink(input.pairingUrl)}`,
+    ...(input.irohPairingUrl === undefined
+      ? []
+      : [
+          `Iroh pairing URL: ${input.irohPairingUrl}`,
+          `Iroh app link: ${buildPairingAppLink(input.irohPairingUrl)}`,
+        ]),
     `Token: ${input.token}`,
     `Expires: ${DateTime.formatIso(input.expiresAt)}`,
     ...input.notes.flatMap((note) => ["", `Note: ${note}`]),
@@ -622,13 +629,8 @@ export const pairCommand = Command.make("pair", {
         pairingBaseUrl = resolved.baseUrl;
         notes.push(...resolved.notes);
       } else {
-        const irohAddress =
-          target.state.irohUrl === undefined ? null : parseIrohUrl(target.state.irohUrl);
-        pairingBaseUrl =
-          irohAddress === null
-            ? resolveDirectPairingBaseUrl(target.state, yield* HostProcess.Platform)
-            : `${formatIrohUrl(irohAddress)}/pair`;
-        if (irohAddress === null && isLoopbackHost(new URL(pairingBaseUrl).hostname)) {
+        pairingBaseUrl = resolveDirectPairingBaseUrl(target.state, yield* HostProcess.Platform);
+        if (isLoopbackHost(new URL(pairingBaseUrl).hostname)) {
           const upCommand = yield* resolveHostCliHint(
             "up",
             Option.filter(flags.baseDir, (dir) => dir.trim().length > 0),
@@ -636,7 +638,7 @@ export const pairCommand = Command.make("pair", {
           notes.push(
             `This URL is only reachable from this machine. To reach it from your other devices, run \`${upCommand}\`, or re-run with --tailscale.`,
           );
-        } else if (irohAddress === null && target.state.privateNetworkOnly) {
+        } else if (target.state.privateNetworkOnly) {
           notes.push(
             "This URL works only from this machine's local network. From elsewhere, re-run with --tailscale or use T3 Connect.",
           );
@@ -656,12 +658,19 @@ export const pairCommand = Command.make("pair", {
         label: flags.label,
       });
       const pairingUrl = buildPairingUrl(pairingBaseUrl, issued.credential);
+      const irohAddress =
+        target.state.irohUrl === undefined ? null : parseIrohUrl(target.state.irohUrl);
+      const irohPairingUrl =
+        irohAddress === null
+          ? undefined
+          : buildPairingUrl(formatIrohUrl(irohAddress), issued.credential);
 
       yield* Console.log(
         formatPairOutput({
           serverLabel: target.descriptor.label,
           origin: target.state.origin,
           pairingUrl,
+          ...(irohPairingUrl === undefined ? {} : { irohPairingUrl }),
           token: issued.credential,
           expiresAt: issued.expiresAt,
           notes,
