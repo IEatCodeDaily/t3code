@@ -1,18 +1,17 @@
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { makeIrohGateway } from "./irohGateway";
+import { makeMobileIrohGateway } from "./mobileIrohGateway.ts";
 
 const id = "ab".repeat(32);
 const url = `iroh://${id}/`;
-const invalid = "Invalid iroh address";
 
 describe("mobile iroh", () => {
   it.effect("checks the listener and updates the relay after a move", () =>
     Effect.gen(function* () {
       const start = vi.fn().mockResolvedValueOnce(1234).mockResolvedValueOnce(4321);
       const networkChange = vi.fn().mockResolvedValue(undefined);
-      const gateway = makeIrohGateway({ start, networkChange, stop: vi.fn() }, invalid)!;
+      const gateway = makeMobileIrohGateway({ start, networkChange, stop: vi.fn() })!;
       expect(yield* gateway.resolve(url)).toEqual({
         httpBaseUrl: "http://127.0.0.1:1234/",
         wsBaseUrl: "ws://127.0.0.1:1234/",
@@ -27,12 +26,15 @@ describe("mobile iroh", () => {
 
   it.effect("distinguishes an invalid key from an unsupported device", () =>
     Effect.gen(function* () {
-      expect(makeIrohGateway(null, invalid)).toBeNull();
+      expect(makeMobileIrohGateway(null)).toBeNull();
       const start = vi.fn().mockResolvedValueOnce(0).mockRejectedValueOnce(new Error());
       const native = { start, networkChange: vi.fn(), stop: vi.fn() };
-      const gateway = makeIrohGateway(native, invalid)!;
+      const gateway = makeMobileIrohGateway(native)!;
       const failure = Effect.flip(gateway.resolve(url));
-      expect(yield* failure).toMatchObject({ reason: "configuration", i18nMessage: [invalid] });
+      expect(yield* failure).toMatchObject({
+        reason: "configuration",
+        detail: "That iroh address is not valid.",
+      });
       expect(yield* failure).toMatchObject({ reason: "unsupported", hop: "device" });
     }),
   );

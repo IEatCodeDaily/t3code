@@ -4,6 +4,7 @@ import {
   Connectivity,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
+import { makeMobileIrohGateway } from "@t3tools/client-runtime/mobile-iroh-gateway";
 import { ClientCapabilities, PlatformConnectionSource } from "@t3tools/client-runtime/platform";
 import { managedRelayAccountChanges, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import * as Clock from "effect/Clock";
@@ -18,7 +19,6 @@ import { Platform } from "nitro-ui-core";
 
 import type { NetworkPath } from "app-t3platform";
 
-import { makeIrohGateway } from "../../../mobile/src/connection/irohGateway.ts";
 import { t3Platform } from "../platform/native.ts";
 import { m as mNow } from "../i18n/messages.ts";
 import {
@@ -118,7 +118,7 @@ const applicationActiveChanges = Stream.callback<
 );
 
 const device = t3Platform();
-const irohGateway = makeIrohGateway(
+const irohGateway = makeMobileIrohGateway(
   typeof device.startIroh === "function"
     ? {
         start: (id, relay, relays) => device.startIroh(id, relay, relays),
@@ -126,7 +126,6 @@ const irohGateway = makeIrohGateway(
         stop: (id) => device.stopIroh(id),
       }
     : null,
-  msg("That iroh address is not valid."),
 );
 
 const layerWakeups = Wakeups.layer({

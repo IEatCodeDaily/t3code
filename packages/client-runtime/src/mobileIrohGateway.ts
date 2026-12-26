@@ -1,7 +1,10 @@
-import { ConnectionBlockedError, irohUnavailableError } from "@t3tools/client-runtime/connection";
-import { type Marked, translatableDetail } from "@t3tools/client-runtime/errors";
 import { parseIrohUrl } from "@t3tools/shared/irohUrl";
 import * as Effect from "effect/Effect";
+import { msg } from "gt-i18n";
+
+import { irohUnavailableError } from "./connection/errors.ts";
+import { ConnectionBlockedError } from "./connection/model.ts";
+import { translatableDetail } from "./errors/translatable.ts";
 
 export interface NativeIroh {
   start(endpointId: string, relayUrl: string, relayUrls: string[]): Promise<number>;
@@ -9,12 +12,13 @@ export interface NativeIroh {
   stop(endpointId: string): Promise<void>;
 }
 
-export function makeIrohGateway(native: NativeIroh | null, invalidAddressMessage: Marked) {
+/** The phone apps' `IrohGateway`, over the native forwarder they share. */
+export function makeMobileIrohGateway(native: NativeIroh | null) {
   if (!native) return null;
   const invalidAddress = () =>
     new ConnectionBlockedError({
       reason: "configuration",
-      ...translatableDetail(invalidAddressMessage),
+      ...translatableDetail(msg("That iroh address is not valid.")),
     });
   return {
     networkChange: Effect.tryPromise({

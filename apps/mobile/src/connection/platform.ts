@@ -4,6 +4,10 @@ import {
   ConnectionTransientError,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
+import {
+  makeMobileIrohGateway,
+  type NativeIroh,
+} from "@t3tools/client-runtime/mobile-iroh-gateway";
 import { managedRelayAccountChanges, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import * as Clock from "effect/Clock";
 import { translatableDetail } from "@t3tools/client-runtime/errors";
@@ -25,7 +29,6 @@ import * as MobileStorage from "../persistence/mobile-storage";
 import { appAtomRegistry } from "../state/atom-registry";
 import { mobileApplicationActiveWakeup } from "./app-state-wakeups";
 import * as EnvironmentOwnedDataCleanup from "./environment-owned-data-cleanup";
-import { makeIrohGateway, type NativeIroh } from "./irohGateway";
 import { createMobileNetworkState } from "./network-state";
 import * as ConnectionStorage from "./storage";
 
@@ -38,10 +41,7 @@ const mobileNetworkState = createMobileNetworkState({
 const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
 
-const irohGateway = makeIrohGateway(
-  requireOptionalNativeModule<NativeIroh>("T3Iroh"),
-  msg("That iroh address is not valid."),
-);
+const irohGateway = makeMobileIrohGateway(requireOptionalNativeModule<NativeIroh>("T3Iroh"));
 
 const layerWakeups = Wakeups.layer({
   changes: Stream.mergeAll(
