@@ -458,6 +458,15 @@ const config: ExpoConfig = {
       {
         android: {
           minSdkVersion: 24,
+          // The iroh JVM jar includes desktop binaries; Android gets its libraries from the AAR.
+          packagingOptions: {
+            exclude: [
+              "darwin-aarch64/libiroh_ffi.dylib",
+              "linux-aarch64/libiroh_ffi.so",
+              "linux-x86-64/libiroh_ffi.so",
+              "win32-x86-64/iroh_ffi.dll",
+            ],
+          },
           // SDK 58 lacks Kotlin 2.3's runtime-inert annotation. R8 needs explicit InputMerger constructors for widgets.
           extraProguardRules: [
             "-dontwarn kotlin.MustUseReturnValues",

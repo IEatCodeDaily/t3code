@@ -9,15 +9,18 @@ export interface NativeIroh {
 }
 
 const invalidAddress = () =>
-  new ConnectionBlockedError({ reason: "configuration", detail: "That iroh address is not valid." });
+  new ConnectionBlockedError({
+    reason: "configuration",
+    detail: "That iroh address is not valid.",
+  });
 
 export function makeIrohGateway(native: NativeIroh | null) {
   if (!native) return null;
   return {
-    networkChange: Effect.tryPromise(() => native.networkChange()).pipe(
-      Effect.timeoutOption("3 seconds"),
-      Effect.ignore,
-    ),
+    networkChange: Effect.tryPromise({
+      try: () => native.networkChange(),
+      catch: irohUnavailableError,
+    }).pipe(Effect.timeoutOption("3 seconds"), Effect.ignore),
     resolve: Effect.fn("mobile.iroh.resolve")(function* (url: string) {
       const address = parseIrohUrl(url);
       if (!address) return yield* invalidAddress();

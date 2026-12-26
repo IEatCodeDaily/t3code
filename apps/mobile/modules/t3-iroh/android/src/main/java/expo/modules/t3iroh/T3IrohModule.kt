@@ -12,7 +12,7 @@ class T3IrohModule : Module() {
     AsyncFunction("start") Coroutine { id: String, relay: String, relays: List<String> ->
       forwards.start(requireNotNull(appContext.reactContext), id, relay, relays)
     }
-    AsyncFunction("networkChange") Coroutine { forwards.networkChange() }
+    AsyncFunction("networkChange") Coroutine { -> forwards.networkChange() }
     AsyncFunction("stop") Coroutine { id: String -> forwards.stop(id) }
     OnDestroy { forwards.destroy() }
   }
