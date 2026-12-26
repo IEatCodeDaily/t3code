@@ -1,5 +1,10 @@
 import { DesktopIrohResolveFailureReason, type DesktopIrohResolved } from "@t3tools/contracts/ipc";
-import { forwardIroh, type IrohAddress, type IrohForward } from "@t3tools/iroh";
+import {
+  forwardIroh,
+  InvalidIrohAddressError,
+  type IrohAddress,
+  type IrohForward,
+} from "@t3tools/iroh";
 import { irohOrigin, parseIrohUrl } from "@t3tools/shared/irohUrl";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -74,7 +79,17 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
     return Effect.promise(() => forward.close().catch(() => undefined));
   };
 
+  /** The open forward for an address. One whose port or endpoint is gone is dropped. */
+  const usable = (origin: string): IrohForward | undefined => {
+    const forward = forwards.get(origin);
+    if (forward === undefined || forward.isOpen()) return forward;
+    runFork(retire(origin, forward));
+    return undefined;
+  };
+
   const closeAll = Effect.gen(function* () {
+    // A forward still opening sees it was dropped here, and closes itself.
+    yield* Effect.sync(() => openings.clear());
     const entries = yield* Effect.sync(() => [...forwards]);
     yield* Effect.forEach(entries, ([origin, forward]) => retire(origin, forward), {
       concurrency: "unbounded",
@@ -92,18 +107,22 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
   // Checks the live and pending maps in one synchronous step, so a caller that was loading the addon
   // while another finished opening joins that forward instead of opening a second one.
   const open = (origin: string, address: IrohAddress): Promise<IrohForward> => {
-    const live = forwards.get(origin);
+    const live = usable(origin);
     if (live !== undefined) return Promise.resolve(live);
     const pending = openings.get(origin);
     if (pending !== undefined) return pending;
-    const opened = openForward(address).then(
-      (forward) => {
+    const opened: Promise<IrohForward> = openForward(address).then(
+      async (forward) => {
+        if (openings.get(origin) !== opened) {
+          await forward.close();
+          throw new Error("The connection was closed while it was opening.");
+        }
         openings.delete(origin);
         forwards.set(origin, forward);
         return forward;
       },
       (cause: unknown) => {
-        openings.delete(origin);
+        if (openings.get(origin) === opened) openings.delete(origin);
         throw cause;
       },
     );
@@ -116,7 +135,7 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
       const address = parseIrohUrl(irohUrl);
       if (address === null) return yield* new DesktopIrohResolveError({ reason: "invalid" });
       const origin = irohOrigin(address);
-      const live = forwards.get(origin);
+      const live = usable(origin);
       if (live !== undefined) return loopbackUrls(live.port);
       yield* Effect.tryPromise({
         try: () => loadNative(),
@@ -124,7 +143,10 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
       });
       const forward = yield* Effect.tryPromise({
         try: () => open(origin, address),
-        catch: (cause) => new DesktopIrohResolveError({ reason: "unreachable", cause }),
+        catch: (cause) => new DesktopIrohResolveError({
+            reason: cause instanceof InvalidIrohAddressError ? "invalid" : "unreachable",
+            cause,
+          }),
       });
       return loopbackUrls(forward.port);
     }),

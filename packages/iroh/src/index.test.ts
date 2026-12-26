@@ -7,7 +7,7 @@ import * as NodeStream from "node:stream";
 
 import { expect, it } from "vite-plus/test";
 
-import { forwardIroh, hostIroh } from "./index.ts";
+import { forwardIroh, hostIroh, T3_IROH_ALPN } from "./index.ts";
 
 const body = NodeCrypto.randomBytes(2 * 1024 * 1024);
 
@@ -89,4 +89,45 @@ it("stops the host's response when the client leaves mid-download", async () => 
   socket.pause();
   socket.destroy();
   await aborted;
+});
+
+it("bounds what a peer can open before signing in", async () => {
+  await using stack = new AsyncDisposableStack();
+  let open = 0;
+  const full = Promise.withResolvers<void>();
+  const server = NodeNet.createServer((socket) => {
+    open += 1;
+    if (open >= 256) full.resolve();
+    socket.on("error", () => {});
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  stack.defer(() => void server.close());
+  const { port } = server.address() as NodeNet.AddressInfo;
+  const host = await hostIroh({ offline: true, target: { host: "127.0.0.1", port } });
+  stack.defer(() => host.close());
+  const { endpointId, directAddresses = [] } = host.address();
+
+  const iroh = await import("@number0/iroh");
+  const builder = iroh.Endpoint.builder();
+  iroh.presetMinimal(builder);
+  const peer = await builder.bind();
+  stack.defer(() => peer.close());
+  const address = new iroh.EndpointAddr(
+    iroh.EndpointId.fromString(endpointId),
+    undefined,
+    directAddresses.map((value) => value.replace("0.0.0.0", "127.0.0.1")),
+  );
+  const refusals: Array<Promise<unknown>> = [];
+  for (let index = 0; index < 5; index++) {
+    const connection = await peer.connect(address, T3_IROH_ALPN);
+    for (let count = 0; count < 64; count++) {
+      const stream = await connection.openBi();
+      await stream.send.writeAll(new Uint8Array([71]));
+      // Streams are accepted in order, so the last connection's are the ones past the limit.
+      if (index === 4) refusals.push(stream.recv.read(1).catch(() => "refused"));
+    }
+  }
+  await full.promise;
+  expect(new Set(await Promise.all(refusals))).toEqual(new Set(["refused"]));
+  expect(open).toBe(256);
 });

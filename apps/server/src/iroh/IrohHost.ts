@@ -51,16 +51,18 @@ export const make = Effect.fn("IrohHost.make")(function* (
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const state = yield* SubscriptionRef.make<State>({ status: "off" });
   let ingressPort: number | undefined;
-  const failed = (reason: Extract<State, { status: "failed" }>["reason"]) =>
-    Effect.logWarning("Could not start iroh host", { reason }).pipe(
-      Effect.andThen(SubscriptionRef.set(state, { status: "failed", reason })),
-    );
+  let warned: string | undefined;
+  const failed = Effect.fnUntraced(function* (
+    reason: Extract<State, { status: "failed" }>["reason"],
+  ) {
+    // Retries repeat the same failure; one warning is enough.
+    if (warned !== reason) yield* Effect.logWarning("Could not start iroh host", { reason });
+    warned = reason;
+    yield* SubscriptionRef.set(state, { status: "failed", reason });
+  });
 
   const serve = Effect.fn("IrohHost.serve")(
     function* (relayUrls: ReadonlyArray<string>) {
-      if (!ManagedLimits.allowsRemoteClients(policy)) return yield* failed("policy");
-      // The selected relay is part of the public address, including in the CLI's runtime file.
-      if (!relayUrls.every(isSecureRelayUrl)) return yield* failed("settings");
       yield* SubscriptionRef.set(state, { status: "starting" });
       const secretKey = yield* secrets
         .getOrCreateRandom("iroh-host-key", 32)
@@ -82,10 +84,13 @@ export const make = Effect.fn("IrohHost.make")(function* (
           Effect.tryPromise({
             try: () => host.close(),
             catch: (cause) => new IrohEndpointError({ cause }),
-          }).pipe(Effect.catch(() => Effect.logWarning("Could not close iroh host"))),
+          }).pipe(
+            Effect.timeout("5 seconds"),
+            Effect.catch(() => Effect.logWarning("Could not close iroh host")),
+          ),
       );
       // The native endpoint learns its relay after binding and can change it on network transitions.
-      yield* Stream.tick("5 seconds").pipe(
+      yield* Stream.tick("1 second").pipe(
         Stream.mapEffect(() =>
           Effect.try({
             try: () => formatIrohUrl(host.address()),
@@ -93,12 +98,23 @@ export const make = Effect.fn("IrohHost.make")(function* (
           }),
         ),
         Stream.changes,
-        Stream.runForEach((url) => SubscriptionRef.set(state, { status: "ready", url })),
+        Stream.runForEach((url) => {
+          warned = undefined;
+          return SubscriptionRef.set(state, { status: "ready", url });
+        }),
       );
     },
     Effect.scoped,
     Effect.catch(() => failed("bind")),
   );
+
+  const run = (relayUrls: ReadonlyArray<string>) => {
+    if (!ManagedLimits.allowsRemoteClients(policy)) return failed("policy");
+    // The selected relay is part of the public address, including in the CLI's runtime file.
+    if (!relayUrls.every(isSecureRelayUrl)) return failed("settings");
+    // The network may not be up yet at boot, and a working endpoint can stop.
+    return serve(relayUrls).pipe(Effect.andThen(Effect.sleep("30 seconds")), Effect.forever);
+  };
 
   yield* ServerActivation.forkParked(
     Effect.gen(function* () {
@@ -109,14 +125,15 @@ export const make = Effect.fn("IrohHost.make")(function* (
           if (value === null) return null;
           return value.irohEnabled ? value.irohRelayUrls : false;
         }),
-        Stream.changes,
+        // Every settings write decodes a new array, and a restart drops everyone connected.
+        Stream.changesWith((previous, next) => JSON.stringify(previous) === JSON.stringify(next)),
         Stream.switchMap((relays) =>
           Stream.fromEffectDrain(
             relays === null
               ? failed("settings")
               : relays === false
                 ? SubscriptionRef.set(state, { status: "off" })
-                : serve(relays),
+                : run(relays),
           ),
         ),
         Stream.runDrain,

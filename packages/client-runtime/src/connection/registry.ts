@@ -464,7 +464,10 @@ export const make = Effect.gen(function* () {
           });
           yield* SubscriptionRef.changes(supervisor.state).pipe(
             Stream.runForEach((state) =>
-              state.phase === "blocked" && state.lastFailure?.reason === "unsupported"
+              // A route this device cannot use says nothing about the server.
+              state.phase === "blocked" &&
+              state.lastFailure?.reason === "unsupported" &&
+              state.lastFailure.hop !== "device"
                 ? setCompatibility(environmentId, state.lastFailure)
                 : Effect.void,
             ),

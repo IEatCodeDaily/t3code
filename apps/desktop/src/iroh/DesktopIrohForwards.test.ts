@@ -22,6 +22,7 @@ interface FakeForward extends IrohForward {
   readonly closed: Promise<void>;
   changes: number;
   failNetworkChange: boolean;
+  open: boolean;
 }
 
 function fakeForward(port: number): FakeForward {
@@ -29,6 +30,7 @@ function fakeForward(port: number): FakeForward {
   const self: FakeForward = {
     port,
     path: () => null,
+    isOpen: () => self.open,
     networkChange: async () => {
       self.changes += 1;
       if (self.failNetworkChange) throw new Error("endpoint closed");
@@ -39,6 +41,7 @@ function fakeForward(port: number): FakeForward {
     closed: closed.promise,
     changes: 0,
     failNetworkChange: false,
+    open: true,
   };
   return self;
 }
@@ -184,6 +187,21 @@ describe("desktop iroh forwards", () => {
     }),
   );
 
+  it.effect("closes a forward that finishes opening after everything was closed", () =>
+    Effect.gen(function* () {
+      const h = harness({ gated: true });
+      const forwards = yield* forwardsOf(h);
+      const pending = yield* Effect.forkChild(Effect.exit(forwards.resolve(address(1))), {
+        startImmediately: true,
+      });
+      yield* Effect.promise(() => h.entered);
+      yield* forwards.closeAll;
+      h.release();
+      assert.equal(reasonOf(yield* Fiber.join(pending)), "unreachable");
+      yield* Effect.promise(() => h.opened[0]!.closed);
+    }),
+  );
+
   it.effect("replaces a forward that died and tells the live ones when the device wakes", () =>
     Effect.gen(function* () {
       const h = harness();
@@ -207,6 +225,10 @@ describe("desktop iroh forwards", () => {
       const fresh = yield* forwards.resolve(address(1));
       assert.equal(h.opened.length, 4);
       assert.equal(fresh.httpBaseUrl, loopback(h.opened[3]!.port));
+
+      h.opened[3]!.open = false;
+      const replaced = yield* forwards.resolve(address(1));
+      assert.equal(replaced.httpBaseUrl, loopback(h.opened[4]!.port));
     }),
   );
 

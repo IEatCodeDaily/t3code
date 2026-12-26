@@ -47,6 +47,13 @@ export function parseIrohLink(
 export const defaultLocalPort = (endpointId: string): number =>
   20_000 + (Number.parseInt(endpointId.slice(0, 8), 16) % 12_000);
 
+/**
+ * Browsers send a host's cookies to all of its ports, so on 127.0.0.1 the other machine would
+ * receive this computer's own T3 Code sign-in. They resolve every `*.localhost` name to loopback.
+ */
+export const localBrowserUrl = (endpointId: string, port: number): string =>
+  `http://${endpointId.slice(0, 16)}.localhost:${port}`;
+
 const openForward = (options: Omit<ForwardOptions, "port">, port: number) =>
   Effect.acquireRelease(
     Effect.tryPromise({
@@ -79,8 +86,10 @@ export const startIrohForward = Effect.fn("iroh.startForward")(function* (input:
         Effect.catchTags({ LocalPortTakenError: () => openForward(options, 0) }),
       ),
   });
-  const baseUrl = `http://127.0.0.1:${forward.port}`;
-  const probed = yield* probeEnvironmentDescriptor(baseUrl, FIRST_ANSWER_TIMEOUT);
+  const probed = yield* probeEnvironmentDescriptor(
+    `http://127.0.0.1:${forward.port}`,
+    FIRST_ANSWER_TIMEOUT,
+  );
   if (probed._tag !== "descriptor") {
     return yield* new CliError.UserError({
       cause:
@@ -89,6 +98,7 @@ export const startIrohForward = Effect.fn("iroh.startForward")(function* (input:
           : "That machine answered over iroh, but not as a T3 Code server.",
     });
   }
+  const baseUrl = localBrowserUrl(options.remote.endpointId, forward.port);
   if (Option.isNone(input.port) && forward.port !== usual) {
     yield* Console.log(
       `Port ${usual} is not available, so this run uses ${forward.port}. Your browser may ask you to pair again.`,

@@ -3,13 +3,17 @@ import * as NodeNet from "node:net";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
 
-import type { BiStream, Connection, Endpoint, RecvStream } from "@number0/iroh";
+import type { BiStream, Connection, Endpoint, EndpointAddr, RecvStream } from "@number0/iroh";
 
 /** Names the protocol on the wire. Bump the number when the byte stream stops being plain HTTP/1.1. */
 export const T3_IROH_ALPN = new TextEncoder().encode("t3code/http/1");
 
 const READ_CHUNK_BYTES = 64 * 1024;
-const MAX_STREAMS_PER_CONNECTION = 256n;
+const MAX_STREAMS_PER_CONNECTION = 64n;
+// Anyone who knows the address can connect before signing in, and each stream costs the host a
+// socket. ponytail: shared by all peers, so a flood can block iroh but not the rest of the server.
+const MAX_HOST_CONNECTIONS = 64;
+const MAX_HOST_STREAMS = 256;
 const DIAL_TIMEOUT_MS = 20_000;
 
 export interface IrohEndpointOptions {
@@ -28,12 +32,16 @@ export interface IrohAddress {
   readonly directAddresses?: ReadonlyArray<string>;
 }
 
+/** The address is well formed but is not a real public key, so retrying cannot help. */
+export class InvalidIrohAddressError extends Error {}
+
 export interface IrohPath {
   readonly kind: "direct" | "relay";
   readonly rttMs: number;
 }
 
 export interface IrohHost {
+  /** Throws once the host can no longer accept connections. */
   readonly address: () => IrohAddress;
   readonly close: () => Promise<void>;
 }
@@ -42,6 +50,8 @@ export interface IrohForward {
   readonly port: number;
   /** `null` while not connected. */
   readonly path: () => IrohPath | null;
+  /** `false` once the port or the endpoint is gone. An open forward need not be connected. */
+  readonly isOpen: () => boolean;
   /** Call when the device changes network or wakes, so iroh looks for a new path. */
   readonly networkChange: () => Promise<void>;
   readonly close: () => Promise<void>;
@@ -71,14 +81,25 @@ async function* chunksOf(recv: RecvStream) {
   }
 }
 
-async function pipe(socket: NodeNet.Socket, stream: BiStream): Promise<void> {
+async function pipe(
+  socket: NodeNet.Socket,
+  stream: BiStream,
+  options: { readonly closeAfterUpload: boolean },
+): Promise<void> {
   const { send, recv } = stream;
+  let sent = false;
   const upload = async () => {
     // The default iterator destroys the socket at end of input, which would cut off the response.
     for await (const chunk of socket.iterator({ destroyOnReturn: false })) {
       await send.writeAll(chunk);
     }
     await send.finish();
+    sent = true;
+    // An HTTP server that has closed its side reads nothing more, but the peer could hold this open.
+    if (options.closeAfterUpload) {
+      socket.destroy();
+      await recv.stop(0n);
+    }
   };
   const download = () =>
     NodeStreamPromises.pipeline(
@@ -89,7 +110,8 @@ async function pipe(socket: NodeNet.Socket, stream: BiStream): Promise<void> {
     await Promise.all([upload(), download()]);
   } catch {
     socket.destroy();
-    await Promise.allSettled([send.reset(0n), recv.stop(0n)]);
+    // Resetting a finished stream could drop the end of a response still on its way.
+    await Promise.allSettled([sent ? undefined : send.reset(0n), recv.stop(0n)]);
   }
 }
 
@@ -102,14 +124,24 @@ export async function hostIroh(
   },
 ): Promise<IrohHost> {
   const endpoint = await bindEndpoint(options, true);
+  let connections = 0;
+  let streams = 0;
+  let accepting = true;
 
   const serve = async (connection: Connection) => {
     connection.setMaxConcurrentBiStreams(MAX_STREAMS_PER_CONNECTION);
     for (;;) {
       const stream = await connection.acceptBi();
+      if (streams >= MAX_HOST_STREAMS) {
+        void Promise.allSettled([stream.send.reset(0n), stream.recv.stop(0n)]);
+        continue;
+      }
+      streams += 1;
       const socket = NodeNet.connect({ ...options.target, allowHalfOpen: true, noDelay: true });
       socket.on("error", ignoreSocketError);
-      void pipe(socket, stream);
+      void pipe(socket, stream, { closeAfterUpload: true }).finally(() => {
+        streams -= 1;
+      });
     }
   };
 
@@ -117,17 +149,30 @@ export async function hostIroh(
     for (;;) {
       const incoming = await endpoint.acceptNext();
       if (incoming === null) return;
+      if (connections >= MAX_HOST_CONNECTIONS) {
+        void incoming.refuse().catch(() => undefined);
+        continue;
+      }
+      connections += 1;
       // One peer that fails or stalls its handshake must not hold up the others.
       void incoming
         .accept()
         .then((accepting) => accepting.connect())
         .then(serve)
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => {
+          connections -= 1;
+        });
     }
-  })().catch(() => undefined);
+  })()
+    .catch(() => undefined)
+    .finally(() => {
+      accepting = false;
+    });
 
   return {
     address: () => {
+      if (!accepting) throw new Error("iroh stopped accepting connections.");
       const addr = endpoint.addr();
       const relayUrl = addr.relayUrl();
       return {
@@ -164,11 +209,17 @@ export async function forwardIroh(
   },
 ): Promise<IrohForward> {
   const iroh = await loadIroh();
-  const remote = new iroh.EndpointAddr(
-    iroh.EndpointId.fromString(options.remote.endpointId),
-    options.remote.relayUrl,
-    options.remote.directAddresses === undefined ? undefined : [...options.remote.directAddresses],
-  );
+  const { endpointId, relayUrl, directAddresses } = options.remote;
+  let remote: EndpointAddr;
+  try {
+    remote = new iroh.EndpointAddr(
+      iroh.EndpointId.fromString(endpointId),
+      relayUrl,
+      directAddresses === undefined ? undefined : [...directAddresses],
+    );
+  } catch (cause) {
+    throw new InvalidIrohAddressError("Not a valid iroh address.", { cause });
+  }
   const endpoint = await bindEndpoint(options, false);
 
   let current: Promise<Connection> | null = null;
@@ -200,7 +251,7 @@ export async function forwardIroh(
     socket.on("error", ignoreSocketError);
     void connection()
       .then((opened) => opened.openBi())
-      .then((stream) => pipe(socket, stream))
+      .then((stream) => pipe(socket, stream, { closeAfterUpload: false }))
       .catch(() => socket.destroy());
   });
 
@@ -222,6 +273,7 @@ export async function forwardIroh(
         ? null
         : { kind: selected.isRelay ? "relay" : "direct", rttMs: selected.rttMs };
     },
+    isOpen: () => server.listening && !endpoint.isClosed(),
     networkChange: () => endpoint.networkChange(),
     close: async () => {
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));

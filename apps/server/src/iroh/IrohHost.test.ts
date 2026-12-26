@@ -96,6 +96,9 @@ it.live("waits for activation, follows settings and reuses the saved identity af
         expect(yield* Queue.take(changes)).toEqual(ready);
         expect(relays).toEqual([[], ["https://relay.example/"]]);
         expect(closed).toBe(1);
+        yield* settings.updateSettings({ enablePreviewTunnel: false });
+        yield* Effect.sleep("200 millis");
+        expect(closed).toBe(1);
         yield* settings.updateSettings({ irohEnabled: false });
         yield* nextState(host, "off");
         expect(closed).toBe(2);
