@@ -2,8 +2,8 @@ import type { hostIroh } from "@t3tools/iroh";
 import { formatIrohUrl } from "@t3tools/shared/irohUrl";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type * as NodeNet from "node:net";
@@ -32,12 +32,19 @@ export class IrohHost extends Context.Service<
 >()("t3/iroh/IrohHost") {}
 
 export class HttpListener extends Context.Service<HttpListener, NodeNet.Server>()(
-  "t3/iroh/HttpListener",
+  "t3/iroh/IrohHost/HttpListener",
 ) {}
+
+class IrohEndpointError extends Schema.TaggedError<IrohEndpointError>()("IrohEndpointError", {
+  cause: Schema.Defect(),
+}) {}
 
 const bind: typeof hostIroh = async (options) => (await import("@t3tools/iroh")).hostIroh(options);
 
-export const make = Effect.fn("IrohHost.make")(function* (server: NodeNet.Server, start = bind) {
+export const make = Effect.fn("IrohHost.make")(function* (
+  server: NodeNet.Server,
+  start: typeof hostIroh = bind,
+) {
   const policy = yield* ManagedPolicy.ManagedPolicy;
   const settings = yield* ServerSettings.ServerSettingsService;
   const secrets = yield* ServerSecretStore.ServerSecretStore;
@@ -58,14 +65,30 @@ export const make = Effect.fn("IrohHost.make")(function* (server: NodeNet.Server
       if (secretKey?.byteLength !== 32) return yield* failed("key");
       const target = yield* Ingress.listen(server);
       ingressPort = target.port;
-      yield* Effect.addFinalizer(() => Effect.sync(() => (ingressPort = undefined)));
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          ingressPort = undefined;
+        }),
+      );
       const host = yield* Effect.acquireRelease(
-        Effect.tryPromise(() => start({ target, secretKey, relayUrls })),
-        (host) => Effect.tryPromise(() => host.close()).pipe(Effect.ignore),
+        Effect.tryPromise({
+          try: () => start({ target, secretKey, relayUrls }),
+          catch: (cause) => new IrohEndpointError({ cause }),
+        }),
+        (host) =>
+          Effect.tryPromise({
+            try: () => host.close(),
+            catch: (cause) => new IrohEndpointError({ cause }),
+          }).pipe(Effect.catch(() => Effect.logWarning("Could not close iroh host"))),
       );
       // The native endpoint learns its relay after binding and can change it on network transitions.
       yield* Stream.tick("5 seconds").pipe(
-        Stream.mapEffect(() => Effect.try(() => formatIrohUrl(host.address()))),
+        Stream.mapEffect(() =>
+          Effect.try({
+            try: () => formatIrohUrl(host.address()),
+            catch: (cause) => new IrohEndpointError({ cause }),
+          }),
+        ),
         Stream.changes,
         Stream.runForEach((url) => SubscriptionRef.set(state, { status: "ready", url })),
       );
@@ -79,10 +102,11 @@ export const make = Effect.fn("IrohHost.make")(function* (server: NodeNet.Server
       const changes = yield* settings.subscribeChanges;
       yield* Stream.concat(Stream.succeed(undefined), Stream.as(changes, undefined)).pipe(
         Stream.mapEffect(() => settings.getSettings.pipe(Effect.orElseSucceed(() => null))),
-        Stream.map((value) =>
-          value === null ? null : value.irohEnabled ? value.irohRelayUrls : false,
-        ),
-        Stream.changesWith(Equal.equals),
+        Stream.map((value) => {
+          if (value === null) return null;
+          return value.irohEnabled ? value.irohRelayUrls : false;
+        }),
+        Stream.changes,
         Stream.switchMap((relays) =>
           Stream.fromEffectDrain(
             relays === null
