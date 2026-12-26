@@ -9,7 +9,7 @@ import type { BiStream, Connection, Endpoint, EndpointAddr, RecvStream } from "@
 export const T3_IROH_ALPN = new TextEncoder().encode("t3code/http/1");
 
 const READ_CHUNK_BYTES = 64 * 1024;
-const MAX_STREAMS_PER_CONNECTION = 64n;
+const MAX_STREAMS_PER_CONNECTION = 64;
 // Anyone who knows the address can connect before signing in, and each stream costs the host a
 // socket. ponytail: shared by all peers, so a flood can block iroh but not the rest of the server.
 const MAX_HOST_CONNECTIONS = 64;
@@ -132,19 +132,25 @@ export async function hostIroh(
   let accepting = true;
 
   const serve = async (connection: Connection) => {
-    connection.setMaxConcurrentBiStreams(MAX_STREAMS_PER_CONNECTION);
+    connection.setMaxConcurrentBiStreams(BigInt(MAX_STREAMS_PER_CONNECTION));
+    // QUIC may already have granted a new peer more than that, so it is counted here too.
+    let own = 0;
     for (;;) {
       const stream = await connection.acceptBi();
-      if (streams >= MAX_HOST_STREAMS) {
+      if (streams >= MAX_HOST_STREAMS || own >= MAX_STREAMS_PER_CONNECTION) {
         void Promise.allSettled([stream.send.reset(0n), stream.recv.stop(0n)]);
         continue;
       }
       streams += 1;
+      own += 1;
       const socket = NodeNet.connect({ ...options.target, allowHalfOpen: true, noDelay: true });
       socket.on("error", ignoreSocketError);
-      void pipe(socket, stream, { closeAfterUpload: true }).finally(() => {
+      // Not when `pipe` settles: iroh cannot stop a stream mid-read, so the peer decides when that is.
+      socket.once("close", () => {
         streams -= 1;
+        own -= 1;
       });
+      void pipe(socket, stream, { closeAfterUpload: true });
     }
   };
 

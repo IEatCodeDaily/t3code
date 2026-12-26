@@ -5,6 +5,7 @@ import type * as NodeNet from "node:net";
 import { assert, describe, it } from "@effect/vitest";
 import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
 import { hostIroh } from "@t3tools/iroh";
+import { irohLocalHost } from "@t3tools/shared/irohUrl";
 import { buildPairingAppLink } from "@t3tools/shared/remote";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -13,13 +14,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
 
-import {
-  defaultLocalPort,
-  localBrowserUrl,
-  parseIrohLink,
-  startIrohForward,
-  watchIrohPath,
-} from "./iroh.ts";
+import { defaultLocalPort, parseIrohLink, startIrohForward, watchIrohPath } from "./iroh.ts";
 
 const endpointId = "ab".repeat(32);
 const relayUrl = "https://relay.example/";
@@ -92,7 +87,7 @@ describe("t3 iroh connect", () => {
       assert.include(output, "Connected to iroh-test.");
       assert.include(
         output,
-        `Open ${localBrowserUrl(options.remote.endpointId, forward.port)}/pair#token=ABC234`,
+        `Open http://${irohLocalHost(options.remote.endpointId, forward.port)}/pair#token=ABC234`,
       );
 
       const refused = yield* startIrohForward({

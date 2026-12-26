@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import { ServerSettingsError } from "@t3tools/contracts/settings";
 import { hostIroh } from "@t3tools/iroh";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -36,6 +38,10 @@ const nextState = (host: IrohHost.IrohHost["Service"], status: IrohHost.State["s
     Stream.runHead,
     Effect.map(Option.getOrThrow),
   );
+
+/** Moves the test clock until `effect` is done. */
+const advancing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.raceFirst(effect, Effect.forever(TestClock.adjust("1 second")));
 
 it.live("waits for activation, follows settings and reuses the saved identity after shutdown", () =>
   Effect.gen(function* () {
@@ -148,6 +154,67 @@ it.effect("survives native bind failure and can be switched off", () =>
     expect(yield* Queue.take(updates)).toEqual({ status: "failed", reason: "settings" });
     yield* settings.updateSettings({ irohEnabled: false });
     yield* nextState(host, "off");
+  }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
+);
+
+it.effect("switches off during a bind that hangs, and closes the endpoint if it ever arrives", () =>
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const started = Promise.withResolvers<void>();
+    const bound = Promise.withResolvers<Awaited<ReturnType<typeof hostIroh>>>();
+    const closed = Promise.withResolvers<void>();
+    const host = yield* IrohHost.make(NodeHttp.createServer(), () => {
+      started.resolve();
+      return bound.promise;
+    });
+    yield* settings.updateSettings({ irohEnabled: true });
+    yield* Effect.promise(() => started.promise);
+    yield* settings.updateSettings({ irohEnabled: false });
+    yield* advancing(nextState(host, "off"));
+    bound.resolve({
+      address: () => ({ endpointId: "a".repeat(64) }),
+      close: async () => closed.resolve(),
+    });
+    yield* Effect.promise(() => closed.promise);
+  }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
+);
+
+it.effect("stops while the settings cannot be read, and comes back", () =>
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({ irohEnabled: true });
+    let readable = true;
+    let closed = 0;
+    const host = yield* IrohHost.make(NodeHttp.createServer(), async () => ({
+      address: () => ({ endpointId: "a".repeat(64) }),
+      close: async () => {
+        closed += 1;
+      },
+    })).pipe(
+      Effect.provideService(ServerSettings.ServerSettingsService, {
+        ...settings,
+        getSettings: Effect.suspend(() =>
+          readable
+            ? settings.getSettings
+            : Effect.fail(
+                new ServerSettingsError({
+                  settingsPath: "settings.json",
+                  operation: "read-file",
+                  cause: new Error("EIO"),
+                }),
+              ),
+        ),
+      }),
+    );
+    yield* advancing(nextState(host, "ready"));
+    readable = false;
+    expect(yield* advancing(nextState(host, "failed"))).toEqual({
+      status: "failed",
+      reason: "settings",
+    });
+    expect(closed).toBe(1);
+    readable = true;
+    yield* advancing(nextState(host, "ready"));
   }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
 );
 

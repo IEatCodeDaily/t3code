@@ -91,17 +91,8 @@ it("stops the host's response when the client leaves mid-download", async () => 
   await aborted;
 });
 
-it("bounds what a peer can open before signing in", async () => {
-  await using stack = new AsyncDisposableStack();
-  let open = 0;
-  const full = Promise.withResolvers<void>();
-  const server = NodeNet.createServer((socket) => {
-    open += 1;
-    if (open >= 256) full.resolve();
-    socket.on("error", () => {});
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  stack.defer(() => void server.close());
+/** Dials the host without the forwarder, as a stranger's own client would. */
+async function peerOf(stack: AsyncDisposableStack, server: NodeNet.Server) {
   const { port } = server.address() as NodeNet.AddressInfo;
   const host = await hostIroh({ offline: true, target: { host: "127.0.0.1", port } });
   stack.defer(() => host.close());
@@ -117,8 +108,23 @@ it("bounds what a peer can open before signing in", async () => {
     undefined,
     directAddresses.map((value) => value.replace("0.0.0.0", "127.0.0.1")),
   );
+  return () => peer.connect(address, T3_IROH_ALPN);
+}
+
+it("bounds what a peer can open before signing in", async () => {
+  await using stack = new AsyncDisposableStack();
+  let open = 0;
+  const full = Promise.withResolvers<void>();
+  const server = NodeNet.createServer((socket) => {
+    open += 1;
+    if (open >= 256) full.resolve();
+    socket.on("error", () => {});
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  stack.defer(() => void server.close());
+  const connect = await peerOf(stack, server);
   const openStreams = async () => {
-    const connection = await peer.connect(address, T3_IROH_ALPN);
+    const connection = await connect();
     const streams = [];
     for (let count = 0; count < 64; count++) {
       const stream = await connection.openBi();
@@ -135,4 +141,28 @@ it("bounds what a peer can open before signing in", async () => {
   expect(new Set(await Promise.all(answers))).toEqual(new Set(["refused"]));
   expect(held).toHaveLength(256);
   expect(open).toBe(256);
+});
+
+it("frees a slot once the server hangs up, even if the peer never closes its side", async () => {
+  await using stack = new AsyncDisposableStack();
+  const server = NodeNet.createServer((socket) => {
+    socket.on("error", () => {});
+    socket.end("x");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  stack.defer(() => void server.close());
+  const connect = await peerOf(stack, server);
+
+  const held = [];
+  // 300 in total, more than the 256 the host allows at once.
+  for (let index = 0; index < 5; index++) {
+    const connection = await connect();
+    for (let count = 0; count < 60; count++) {
+      const stream = await connection.openBi();
+      await stream.send.writeAll(new Uint8Array([71]));
+      expect(Buffer.from(await stream.recv.read(1)).toString()).toBe("x");
+      held.push(stream);
+    }
+  }
+  expect(held).toHaveLength(300);
 });

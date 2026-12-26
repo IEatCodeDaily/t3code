@@ -11,11 +11,13 @@ import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as DesktopIrohForwards from "./DesktopIrohForwards.ts";
 
 const address = (n: number, relay?: string) =>
-  `iroh://${n.toString(16).padStart(64, "0")}/${
+  `iroh://${n.toString(16).padEnd(64, "0")}/${
     relay === undefined ? "" : `?relay=${encodeURIComponent(relay)}`
   }`;
 
-const loopback = (port: number) => `http://127.0.0.1:${port}/`;
+// Not 127.0.0.1: the main process sends that host's cookies, this computer's sign-in included.
+const loopback = (port: number, n = 1) =>
+  `http://${n.toString(16).padEnd(16, "0")}.localhost:${port}/`;
 
 interface FakeForward extends IrohForward {
   /** Settles once `close` ran. */
@@ -224,7 +226,7 @@ describe("desktop iroh forwards", () => {
       assert.equal((yield* forwards.resolve(address(1))).httpBaseUrl, first.httpBaseUrl);
       const rebuilt = yield* forwards.resolve(address(2));
       assert.equal(h.opened.length, 3);
-      assert.equal(rebuilt.httpBaseUrl, loopback(h.opened[2]!.port));
+      assert.equal(rebuilt.httpBaseUrl, loopback(h.opened[2]!.port, 2));
 
       yield* forwards.closeAll;
       yield* Effect.forEach(h.opened, (forward) => Effect.promise(() => forward.closed));

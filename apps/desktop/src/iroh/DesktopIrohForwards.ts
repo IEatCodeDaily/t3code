@@ -5,7 +5,7 @@ import {
   type IrohAddress,
   type IrohForward,
 } from "@t3tools/iroh";
-import { irohOrigin, parseIrohUrl } from "@t3tools/shared/irohUrl";
+import { irohLocalHost, irohOrigin, parseIrohUrl } from "@t3tools/shared/irohUrl";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -52,10 +52,10 @@ export interface DesktopIrohForwardsLayerOptions {
   readonly openForward?: (remote: IrohAddress) => Promise<IrohForward>;
 }
 
-const loopbackUrls = (port: number): DesktopIrohResolved => ({
-  httpBaseUrl: `http://127.0.0.1:${port}/`,
-  wsBaseUrl: `ws://127.0.0.1:${port}/`,
-});
+const localUrls = (address: IrohAddress, port: number): DesktopIrohResolved => {
+  const host = irohLocalHost(address.endpointId, port);
+  return { httpBaseUrl: `http://${host}/`, wsBaseUrl: `ws://${host}/` };
+};
 
 /** @public */
 export const make = Effect.fn("desktop.iroh.make")(function* (
@@ -138,7 +138,7 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
       const live = usable(origin);
       if (live !== undefined) {
         if (address.relayUrl !== undefined) live.setRelayUrl(address.relayUrl);
-        return loopbackUrls(live.port);
+        return localUrls(address, live.port);
       }
       yield* Effect.tryPromise({
         try: () => loadNative(),
@@ -152,7 +152,7 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
             cause,
           }),
       });
-      return loopbackUrls(forward.port);
+      return localUrls(address, forward.port);
     }),
     closeAll,
   });

@@ -1,6 +1,6 @@
 import { PortSchema } from "@t3tools/contracts/baseSchemas";
 import type { forwardIroh, IrohForward } from "@t3tools/iroh";
-import { type IrohAddress, parseIrohUrl } from "@t3tools/shared/irohUrl";
+import { type IrohAddress, irohLocalHost, parseIrohUrl } from "@t3tools/shared/irohUrl";
 import { getPairingTokenFromUrl, readPairingAppLink } from "@t3tools/shared/remote";
 import { parseUrl } from "@t3tools/shared/url";
 import * as Clock from "effect/Clock";
@@ -47,13 +47,6 @@ export function parseIrohLink(
 export const defaultLocalPort = (endpointId: string): number =>
   20_000 + (Number.parseInt(endpointId.slice(0, 8), 16) % 12_000);
 
-/**
- * Browsers send a host's cookies to all of its ports, so on 127.0.0.1 the other machine would
- * receive this computer's own T3 Code sign-in. They resolve every `*.localhost` name to loopback.
- */
-export const localBrowserUrl = (endpointId: string, port: number): string =>
-  `http://${endpointId.slice(0, 16)}.localhost:${port}`;
-
 const openForward = (options: Omit<ForwardOptions, "port">, port: number) =>
   Effect.acquireRelease(
     Effect.tryPromise({
@@ -98,7 +91,7 @@ export const startIrohForward = Effect.fn("iroh.startForward")(function* (input:
           : "That machine answered over iroh, but not as a T3 Code server.",
     });
   }
-  const baseUrl = localBrowserUrl(options.remote.endpointId, forward.port);
+  const baseUrl = `http://${irohLocalHost(options.remote.endpointId, forward.port)}`;
   if (Option.isNone(input.port) && forward.port !== usual) {
     yield* Console.log(
       `Port ${usual} is not available, so this run uses ${forward.port}. Your browser may ask you to pair again.`,
