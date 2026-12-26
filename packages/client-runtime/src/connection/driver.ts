@@ -1,4 +1,5 @@
 import { msg } from "gt-i18n";
+import { parseIrohUrl } from "@t3tools/shared/irohUrl";
 import { translatableDetail } from "../errors/translatable.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -31,8 +32,14 @@ import {
 } from "./routes.ts";
 import { issueRemoteWebSocketTicket } from "../authorization/remote.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
+import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as RpcSession from "../rpc/session.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
+
+const isServerIncompatibleError = (error: ConnectionAttemptError): boolean =>
+  error._tag === "ConnectionBlockedError" &&
+  error.reason === "unsupported" &&
+  error.hop !== "device";
 
 export type ConnectionDriverProgress =
   | {
@@ -175,7 +182,7 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
     ) {
       const result = yield* attemptInTier(routes[0]!);
       if (result._tag === "Success") return { ...result.success, refusedRouteIds };
-      if (result.failure.reason === "unsupported") return yield* result.failure;
+      if (isServerIncompatibleError(result.failure)) return yield* result.failure;
       return undefined;
     }
     const checks = yield* Effect.forEach(routes, (route) => Effect.forkChild(checkRoute(route)));
@@ -230,7 +237,7 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
             return { ...result.success, refusedRouteIds };
           }
           // An incompatible server is the same server on every route.
-          if (result.failure.reason === "unsupported") return yield* result.failure;
+          if (isServerIncompatibleError(result.failure)) return yield* result.failure;
         }
       } else {
         // Multiple routes share the same tier (e.g. work LAN and home LAN): race their checks so a
@@ -261,7 +268,7 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
           if (result._tag === "Success") {
             return { ...result.success, refusedRouteIds };
           }
-          if (result.failure.reason === "unsupported") return yield* result.failure;
+          if (isServerIncompatibleError(result.failure)) return yield* result.failure;
         }
       }
       start = end;
@@ -281,7 +288,7 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
       }
       const result = yield* attemptInTier(candidate.route);
       if (result._tag === "Success") return { ...result.success, refusedRouteIds };
-      if (result.failure.reason === "unsupported") return yield* result.failure;
+      if (isServerIncompatibleError(result.failure)) return yield* result.failure;
     }
     stillSilent.sort((left, right) => left.index - right.index);
     const offset =
@@ -298,7 +305,7 @@ const connectOverRoutes = Effect.fn("ConnectionDriver.connectOverRoutes")(functi
       const hadTransientBefore = transient !== undefined;
       const result = yield* attemptInTier(route);
       if (result._tag === "Success") return { ...result.success, refusedRouteIds };
-      if (result.failure.reason === "unsupported") return yield* result.failure;
+      if (isServerIncompatibleError(result.failure)) return yield* result.failure;
       // A route that never answered cannot explain why a host that answered refused,
       // but it must not discard a transient error already recorded before this silent attempt.
       if (!hadTransientBefore && (blocked ?? relayRefused) !== undefined) transient = undefined;
@@ -369,6 +376,7 @@ export const make = Effect.gen(function* () {
   const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
   const routeOrder = yield* ConnectionRouteOrder;
   const httpClient = yield* HttpClient.HttpClient;
+  const iroh = yield* ClientCapabilities.IrohGateway;
 
   // The descriptor is public, so this sends no credential to whatever
   // answers at a saved LAN address on a different network.
@@ -398,7 +406,22 @@ export const make = Effect.gen(function* () {
   const checkRoute = (entry: ConnectionCatalogEntry, route: ConnectionRoute) => {
     const httpBaseUrl = routeHttpBaseUrl(route);
     if (httpBaseUrl === null) return Effect.succeed<RouteCheck>("unchecked");
-    return checkDescriptor(httpBaseUrl, entry.target.environmentId, routeKeepsItsHost(route)).pipe(
+    const check =
+      parseIrohUrl(httpBaseUrl) === null
+        ? checkDescriptor(httpBaseUrl, entry.target.environmentId, routeKeepsItsHost(route))
+        : iroh === null
+          ? Effect.succeed<RouteCheck>("silent")
+          : iroh.resolve(httpBaseUrl).pipe(
+              Effect.flatMap((resolved) =>
+                checkDescriptor(
+                  resolved.httpBaseUrl,
+                  entry.target.environmentId,
+                  routeKeepsItsHost(route),
+                ),
+              ),
+              Effect.catch(() => Effect.succeed<RouteCheck>("silent")),
+            );
+    return check.pipe(
       Effect.withSpan("ConnectionDriver.checkRoute", {
         attributes: { "connection.target.kind": route.target._tag },
       }),

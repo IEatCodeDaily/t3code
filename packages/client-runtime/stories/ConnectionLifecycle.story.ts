@@ -1,6 +1,16 @@
 import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
+import { formatIrohUrl, parseIrohUrl } from "@t3tools/shared/irohUrl";
 import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { ConnectionBlockedError } from "../src/connection/model.ts";
+import {
+  connectionRouteId,
+  connectionRoutes,
+  isDirectUploadConnection,
+  routeHttpBaseUrl,
+} from "../src/connection/routes.ts";
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection } = Story;
@@ -1034,6 +1044,174 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
         Story.do("the wake redialed within 100 ms", () => {
           expect(socketsSoonAfterWake).toBe(3);
         }),
+      );
+    },
+  );
+
+  it.effect("falls back when an iroh route has no gateway and marks iroh-only unsupported", () => {
+      const idFallback = "4d".repeat(32);
+      const idOnly = "5e".repeat(32);
+      const relayUrl = "https://iroh-fallback-relay.example.test";
+      const fallbackBox = Story.Host.define("env-iroh-fallback", {
+        label: "Fallback Box",
+        httpBaseUrl: relayUrl,
+        dpopEnabled: true,
+      });
+      const irohOnlyBox = Story.Host.define("env-iroh-only", {
+        label: "Iroh Only Box",
+        httpBaseUrl: "http://127.0.0.1:43099",
+      });
+
+      return Story.make({
+        name: "iroh-no-gateway-fallback-and-unsupported",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [fallbackBox, irohOnlyBox],
+      })(
+        Story.Relay.linkHost(fallbackBox, { httpBaseUrl: relayUrl }),
+        Story.Client.registerRelay(fallbackBox),
+        Story.Client.registerBearer(fallbackBox, {
+          connectionId: `bearer:${fallbackBox.environmentId}:iroh://${idFallback}`,
+          httpBaseUrl: formatIrohUrl({ endpointId: idFallback }),
+          wsBaseUrl: formatIrohUrl({ endpointId: idFallback }),
+          bearerToken: "unused-iroh-token",
+        }),
+        Story.Client.awaitConnected(fallbackBox, { minGeneration: 1 }),
+        Connection.expectState(fallbackBox, {
+          phase: "connected",
+          prepared: { httpBaseUrl: relayUrl },
+        }),
+
+        Story.Client.registerBearer(irohOnlyBox, {
+          connectionId: `bearer:${irohOnlyBox.environmentId}:iroh://${idOnly}`,
+          httpBaseUrl: formatIrohUrl({ endpointId: idOnly }),
+          wsBaseUrl: formatIrohUrl({ endpointId: idOnly }),
+          bearerToken: "unused-iroh-token",
+        }),
+        Story.settle(12),
+        Connection.expectEntry(irohOnlyBox, { unsupported: true }),
+        Story.expect("unsupported reason explains iroh is unavailable", (state) =>
+          Effect.gen(function* () {
+            const entry = (yield* SubscriptionRef.get(state.registry().entries)).get(
+              irohOnlyBox.environmentId,
+            );
+            expect(entry?.unsupportedReason?.toLowerCase()).toContain(
+              "not available in this client",
+            );
+          }),
+        ),
+      );
+    },
+  );
+
+  it.effect("learns, refreshes, and drops iroh and re-asks the gateway on network change", () => {
+      const endpointId = "6f".repeat(32);
+      const relayUrl = "https://iroh-learned-relay.example.test";
+      const irohRelay1 = formatIrohUrl({ endpointId, relayUrl: "https://r1.iroh.example/" });
+      const irohRelay2 = formatIrohUrl({ endpointId, relayUrl: "https://r2.iroh.example/" });
+      const loopback1 = "http://127.0.0.1:43101";
+      const loopback2 = "http://127.0.0.1:43102";
+      let activeLoopback = loopback1;
+      const gatewayCalls: Array<string> = [];
+
+      const box = Story.Host.define("env-iroh-learned", {
+        label: "Iroh Learned Box",
+        httpBaseUrl: relayUrl,
+        aliasOrigins: [loopback1, loopback2],
+        dpopEnabled: true,
+      });
+
+      const irohGateway = {
+        resolve: (irohUrl: string) => {
+          gatewayCalls.push(irohUrl);
+          if (parseIrohUrl(irohUrl)?.endpointId !== endpointId) {
+            return Effect.fail(
+              new ConnectionBlockedError({ reason: "configuration", detail: "unknown iroh host" }),
+            );
+          }
+          return Effect.succeed({
+            httpBaseUrl: `${activeLoopback}/`,
+            wsBaseUrl: `${activeLoopback.replace("http:", "ws:")}/`,
+          });
+        },
+      };
+
+      return Story.make({
+        name: "iroh-learned-refresh-drop-and-wake-re-resolve",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [box],
+        irohGateway,
+      })(
+        Story.Relay.linkHost(box, { httpBaseUrl: relayUrl }),
+        Story.Client.registerRelay(box),
+        Story.Client.awaitConnected(box, { minGeneration: 1 }),
+
+        // Host reports iroh endpoint -> learned route added and upgrades beside relay.
+        Connection.pushDiscovery(box, {
+          directEndpoints: [{ kind: "iroh", httpBaseUrl: irohRelay1 }],
+        }),
+        Connection.stepUntil(box, {
+          step: "100 millis",
+          maxSteps: 15,
+          preparedUrlIncludes: loopback1,
+        }),
+        Story.expect("iroh connection is not treated as direct upload", (state) =>
+          Effect.gen(function* () {
+            const prepared = yield* state.currentPrepared(box.environmentId);
+            expect(prepared?.httpBaseUrl).toBe(`${loopback1}/`);
+            expect(prepared?.routeKind).toBe("iroh");
+            expect(isDirectUploadConnection(prepared ?? null)).toBe(false);
+          }),
+        ),
+
+        // Host updates relay hint -> refreshed in place without changing connectionId.
+        Connection.pushDiscovery(box, {
+          directEndpoints: [{ kind: "iroh", httpBaseUrl: irohRelay2 }],
+        }),
+        Story.settle(6),
+        Story.expect("relay hint refreshed in place with same connectionId", (state) =>
+          Effect.gen(function* () {
+            const entry = (yield* SubscriptionRef.get(state.registry().entries)).get(
+              box.environmentId,
+            )!;
+            const routes = connectionRoutes(entry);
+            expect(connectionRouteId(routes[0]!.target)).toBe(
+              `learned:${box.environmentId}:iroh://${endpointId}`,
+            );
+            expect(routeHttpBaseUrl(routes[0]!)).toBe(irohRelay2);
+          }),
+        ),
+
+        // On network change / reconnect, gateway is asked again and new loopback port is used.
+        Story.do("rotate fake gateway to loopback2 and drop loopback1", (state) => {
+          activeLoopback = loopback2;
+          const oldBehavior = state.host(box).endpointBehavior(loopback1);
+          oldBehavior.httpSilent = true;
+          oldBehavior.socketSilent = true;
+        }),
+        Story.Host.dropSockets(box, { origin: loopback1 }),
+        Story.Network.wakeup("network-changed"),
+        Connection.stepUntil(box, {
+          step: "200 millis",
+          maxSteps: 20,
+          preparedUrlIncludes: loopback2,
+          connected: true,
+        }),
+        Story.expect("reconnected via fresh gateway URL and saved profile stays iroh://", (state) =>
+          Effect.gen(function* () {
+            const prepared = yield* state.currentPrepared(box.environmentId);
+            expect(prepared?.httpBaseUrl).toBe(`${loopback2}/`);
+            expect(gatewayCalls.at(-1)).toBe(irohRelay2);
+            const entry = (yield* SubscriptionRef.get(state.registry().entries)).get(
+              box.environmentId,
+            )!;
+            expect(routeHttpBaseUrl(connectionRoutes(entry)[0]!)).toBe(irohRelay2);
+          }),
+        ),
+
+        // Host stops reporting iroh -> learned route is dropped.
+        Connection.pushDiscovery(box, { directEndpoints: [] }),
+        Story.settle(6),
+        Connection.expectEntry(box, { hasLearnedBearerRoute: false }),
       );
     },
   );

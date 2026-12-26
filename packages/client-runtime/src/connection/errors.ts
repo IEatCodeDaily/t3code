@@ -34,6 +34,14 @@ export function credentialMissingError(connectionId: string): ConnectionBlockedE
   });
 }
 
+export function irohUnavailableError(): ConnectionBlockedError {
+  return new ConnectionBlockedError({
+    reason: "unsupported",
+    ...translatableDetail(msg("Iroh connections are not available in this client.")),
+    hop: "device",
+  });
+}
+
 /** The host itself answered and refused this device's credential, which pairing again fixes. */
 export function isHostCredentialRefusal(error: ConnectionAttemptError): boolean {
   return (

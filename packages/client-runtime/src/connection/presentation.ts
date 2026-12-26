@@ -198,6 +198,7 @@ function mcpUrlFromBase(httpBaseUrl: string): string | null {
   } catch {
     return null;
   }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   url.pathname = "/mcp";
   url.search = "";
   url.hash = "";
