@@ -208,7 +208,7 @@ function makeSubcommandEntries(
     },
     {
       name: "iroh",
-      description: "Connect to a remote machine over iroh.",
+      description: "Reach T3 Code on another machine over iroh, without a VPN or tunnel.",
       load: () => import("./cli/iroh.ts").then((m) => m.irohCommand),
     },
     {

@@ -285,16 +285,17 @@ type EnvironmentProbeResult =
   | { readonly _tag: "unreachable" }
   | { readonly _tag: "not-a-t3-server" };
 
-const probeEnvironmentDescriptor: (
+export const probeEnvironmentDescriptor: (
   baseUrl: string,
+  timeout?: Duration.Input,
 ) => Effect.Effect<EnvironmentProbeResult, never, HttpClient.HttpClient> = Effect.fn(
   "pair.probeEnvironmentDescriptor",
 )(
-  function* (baseUrl: string) {
+  function* (baseUrl: string, timeout: Duration.Input = PAIR_PROBE_TIMEOUT) {
     const client = yield* HttpClient.HttpClient;
     const request = HttpClientRequest.get(new URL(WELL_KNOWN_ENVIRONMENT_PATH, baseUrl).toString());
     const response = yield* client.execute(request).pipe(
-      Effect.timeout(PAIR_PROBE_TIMEOUT),
+      Effect.timeout(timeout),
       Effect.mapError(() => ({ _tag: "unreachable" }) as const),
     );
     // Gateway errors identify stale proxy mappings that pairing may repair.

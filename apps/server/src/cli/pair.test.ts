@@ -41,10 +41,9 @@ import {
 import { resolveHostCliCommand } from "./invocation.ts";
 import { ServePortOccupiedError } from "./pair.ts";
 
-import { parseIrohUrl } from "@t3tools/shared/irohUrl";
-import { buildPairingAppLink } from "@t3tools/shared/remote";
-
 import packageJson from "../../package.json" with { type: "json" };
+import { formatIrohUrl, parseIrohUrl } from "@t3tools/shared/irohUrl";
+import { buildPairingAppLink } from "@t3tools/shared/remote";
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,
@@ -283,16 +282,10 @@ describe("t3 pair", () => {
         const statePath = NodePath.join(baseDir, "userdata", "server-runtime.json");
         yield* persistServerRuntimeState({
           path: statePath,
-          state: {
-            ...(yield* makePersistedServerRuntimeState({
-              config: {
-                host: "127.0.0.1",
-                privateNetworkOnly: false,
-                devUrl: undefined,
-              },
-              port,
-            })),
-          },
+          state: yield* makePersistedServerRuntimeState({
+            config: { host: "127.0.0.1", devUrl: undefined },
+            port,
+          }),
         });
 
         const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
@@ -339,60 +332,35 @@ describe("t3 pair", () => {
     ),
   );
 
-  it.effect("prints the iroh pairing URL alongside the regular QR and URL", () =>
+  it.effect("adds an iroh link beside the regular one only when the server reports one", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
         const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-iroh-test-"));
-        const endpointId = "a".repeat(64);
-        const relayUrl = "https://relay.example/";
-        const irohUrl = `iroh://${endpointId}/?relay=${encodeURIComponent(relayUrl)}`;
-        yield* persistServerRuntimeState({
-          path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
-          state: {
-            ...(yield* makePersistedServerRuntimeState({
-              config: { host: "127.0.0.1", privateNetworkOnly: false, devUrl: undefined },
-              port: Number(new URL(origin).port),
-            })),
-            irohUrl,
-          },
+        const address = { endpointId: "a".repeat(64), relayUrl: "https://relay.example/" };
+        const pairWith = Effect.fnUntraced(function* (irohUrl: string) {
+          const state = yield* makePersistedServerRuntimeState({
+            config: { host: "127.0.0.1", devUrl: undefined },
+            port: Number(new URL(origin).port),
+          });
+          yield* persistServerRuntimeState({
+            path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+            state: { ...state, irohUrl },
+          });
+          return yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
         });
 
-        const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir, "--tailscale"]));
-        const link = /Iroh pairing URL: (\S+)/.exec(output)?.[1];
-        assert.isString(link);
-        const parsed = parseIrohUrl(link);
-        assert.deepEqual(parsed, { endpointId, relayUrl });
-        const regularUrl = /Pairing URL: (\S+)/.exec(output)?.[1];
-        assert.isString(regularUrl);
-        assert.include(output, `App link: ${buildPairingAppLink(regularUrl)}`);
-        assert.include(output, `Iroh app link: ${buildPairingAppLink(link)}`);
-        assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
-      }),
-    ),
-  );
-
-  it.effect("ignores an invalid persisted iroh URL and preserves regular pairing output", () =>
-    withDescriptorServer((origin) =>
-      Effect.gen(function* () {
-        const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-pair-bad-iroh-test-"));
-        yield* persistServerRuntimeState({
-          path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
-          state: {
-            ...(yield* makePersistedServerRuntimeState({
-              config: { host: "127.0.0.1", privateNetworkOnly: false, devUrl: undefined },
-              port: Number(new URL(origin).port),
-            })),
-            irohUrl: "not-an-iroh-url",
-          },
-        });
-
-        const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
+        const output = yield* pairWith(formatIrohUrl(address));
         assert.include(output, `Pairing URL: ${origin}/pair#token=`);
-        assert.include(output, `App link: ${buildPairingAppLink(`${origin}/pair#token=${/#token=([A-Z2-9]+)/.exec(output)?.[1]}`)}`);
-        assert.notInclude(output, "Iroh pairing URL:");
-        assert.notInclude(output, "Iroh app link:");
+        const link = /Iroh pairing URL: (\S+)/.exec(output)?.[1] ?? "";
+        assert.deepEqual(parseIrohUrl(link), address);
+        assert.equal(new URL(link).pathname, "/pair");
+        assert.include(output, `Iroh app link: ${buildPairingAppLink(link)}`);
+
+        const invalid = yield* pairWith("not-an-iroh-url");
+        assert.include(invalid, `Pairing URL: ${origin}/pair#token=`);
+        assert.notInclude(invalid, "Iroh");
       }),
-    ),
+    ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
   it.effect("refuses --tailscale before turning on Serve when the policy keeps clients local", () =>
