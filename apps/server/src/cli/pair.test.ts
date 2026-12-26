@@ -290,20 +290,20 @@ describe("t3 pair", () => {
               },
               port,
             })),
-            irohUrl: `iroh://${"a".repeat(64)}/?relay=https%3A%2F%2Frelay.example`,
+            irohUrl: `iroh://${"a".repeat(64)}/?relay=https%3A%2F%2Frelay.example%2F`,
           },
         });
 
         const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
 
         assert.include(output, `Pairing with pair-test (${origin})`);
-        assert.include(output, `Pairing URL: iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example#token=`);
+        assert.include(output, `Pairing URL: iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example%2F#token=`);
         assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
         assert.notInclude(output, "only reachable from this machine");
 
         const token = /#token=([A-Z2-9]+)/.exec(output)?.[1];
         assert.isString(token);
-        const pairingUrl = `iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example#token=${token}`;
+        const pairingUrl = `iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example%2F#token=${token}`;
         assert.include(output, `App link: ${buildPairingAppLink(pairingUrl)}`);
 
         const listed = yield* captureStdout(
