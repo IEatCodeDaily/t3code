@@ -136,7 +136,10 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
       if (address === null) return yield* new DesktopIrohResolveError({ reason: "invalid" });
       const origin = irohOrigin(address);
       const live = usable(origin);
-      if (live !== undefined) return loopbackUrls(live.port);
+      if (live !== undefined) {
+        if (address.relayUrl !== undefined) live.setRelayUrl(address.relayUrl);
+        return loopbackUrls(live.port);
+      }
       yield* Effect.tryPromise({
         try: () => loadNative(),
         catch: (cause) => new DesktopIrohResolveError({ reason: "unsupported", cause }),

@@ -23,6 +23,7 @@ interface FakeForward extends IrohForward {
   changes: number;
   failNetworkChange: boolean;
   open: boolean;
+  relayUrl: string | undefined;
 }
 
 function fakeForward(port: number): FakeForward {
@@ -31,6 +32,9 @@ function fakeForward(port: number): FakeForward {
     port,
     path: () => null,
     isOpen: () => self.open,
+    setRelayUrl: (relayUrl) => {
+      self.relayUrl = relayUrl;
+    },
     networkChange: async () => {
       self.changes += 1;
       if (self.failNetworkChange) throw new Error("endpoint closed");
@@ -42,6 +46,7 @@ function fakeForward(port: number): FakeForward {
     changes: 0,
     failNetworkChange: false,
     open: true,
+    relayUrl: undefined,
   };
   return self;
 }
@@ -161,9 +166,10 @@ describe("desktop iroh forwards", () => {
       const other = yield* forwards.resolve(address(2));
       assert.equal(h.opened.length, 2);
       assert.notEqual(other.httpBaseUrl, expected.httpBaseUrl);
-      // An address that differs only by relay hint stays on the first forward.
+      // An address that differs only by relay hint stays on the first forward, which dials there next.
       const hinted = yield* forwards.resolve(address(1, "https://new.example/"));
       assert.equal(hinted.httpBaseUrl, expected.httpBaseUrl);
+      assert.equal(h.opened[0]!.relayUrl, "https://new.example/");
       assert.equal(h.opened.length, 2);
     }),
   );

@@ -1,7 +1,9 @@
 import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { describe, expect, it } from "vite-plus/test";
+import { buildPairingAppLink } from "@t3tools/shared/remote";
 import {
   isServerNetworkAccessible,
+  parsePairingUrlFields,
   resolveLocalVersionStatusLabel,
 } from "./ConnectionsSettings.logic";
 
@@ -13,6 +15,15 @@ describe("isServerNetworkAccessible", () => {
     { authPolicy: "loopback-browser", directEndpoints: served, expected: true },
   ] as const)("$authPolicy with $directEndpoints.length endpoints", (row) => {
     expect(isServerNetworkAccessible(row)).toBe(row.expected);
+  });
+});
+
+describe("parsePairingUrlFields", () => {
+  it("keeps an iroh address and its relay from a plain or app link", () => {
+    const host = `iroh://${"ab".repeat(32)}/?relay=${encodeURIComponent("https://r.example/")}`;
+    const link = `${host.replace("/?", "/pair?")}#token=CODE`;
+    expect(parsePairingUrlFields(link)).toEqual({ host, pairingCode: "CODE" });
+    expect(parsePairingUrlFields(buildPairingAppLink(link))).toEqual({ host, pairingCode: "CODE" });
   });
 });
 

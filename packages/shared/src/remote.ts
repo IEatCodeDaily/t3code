@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { formatIrohUrl, parseIrohUrl } from "./irohUrl.ts";
+import { formatIrohUrl, irohOrigin, parseIrohUrl } from "./irohUrl.ts";
 import { parseUrl } from "./url.ts";
 
 const PAIRING_TOKEN_PARAM = "token";
@@ -218,6 +218,12 @@ export const readPairingAppLink = (value: string): string | null => {
   if (!APP_LINK_PROTOCOL.test(url.protocol) || url.host !== "pair") return null;
   if (url.pathname !== "" && url.pathname !== "/") return null;
   return url.searchParams.get(PAIRING_APP_LINK_PARAM)?.trim() || null;
+};
+
+/** The address to show before pairing with it. `URL.origin` is "null" for iroh. */
+export const remoteBackendOrigin = (httpBaseUrl: string): string => {
+  const iroh = parseIrohUrl(httpBaseUrl);
+  return iroh === null ? new URL(httpBaseUrl).origin : irohOrigin(iroh);
 };
 
 export const resolveRemotePairingTarget = (input: {

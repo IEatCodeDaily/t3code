@@ -36,6 +36,7 @@ import type {
   PersistedConnectionTarget,
   SupervisorConnectionState,
 } from "./model.ts";
+import { isIncompatibleServerError } from "./errors.ts";
 import { ConnectionBlockedError } from "./model.ts";
 import * as Persistence from "../platform/persistence.ts";
 import * as EnvironmentSupervisor from "./supervisor.ts";
@@ -464,10 +465,7 @@ export const make = Effect.gen(function* () {
           });
           yield* SubscriptionRef.changes(supervisor.state).pipe(
             Stream.runForEach((state) =>
-              // A route this device cannot use says nothing about the server.
-              state.phase === "blocked" &&
-              state.lastFailure?.reason === "unsupported" &&
-              state.lastFailure.hop !== "device"
+              state.phase === "blocked" && isIncompatibleServerError(state.lastFailure)
                 ? setCompatibility(environmentId, state.lastFailure)
                 : Effect.void,
             ),

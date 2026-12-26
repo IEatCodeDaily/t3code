@@ -52,6 +52,8 @@ export interface IrohForward {
   readonly path: () => IrohPath | null;
   /** `false` once the port or the endpoint is gone. An open forward need not be connected. */
   readonly isOpen: () => boolean;
+  /** Where the next dial looks for the machine first. An open connection is left alone. */
+  readonly setRelayUrl: (relayUrl: string) => void;
   /** Call when the device changes network or wakes, so iroh looks for a new path. */
   readonly networkChange: () => Promise<void>;
   readonly close: () => Promise<void>;
@@ -210,13 +212,15 @@ export async function forwardIroh(
 ): Promise<IrohForward> {
   const iroh = await loadIroh();
   const { endpointId, relayUrl, directAddresses } = options.remote;
-  let remote: EndpointAddr;
-  try {
-    remote = new iroh.EndpointAddr(
+  const addressVia = (relay: string | undefined) =>
+    new iroh.EndpointAddr(
       iroh.EndpointId.fromString(endpointId),
-      relayUrl,
+      relay,
       directAddresses === undefined ? undefined : [...directAddresses],
     );
+  let remote: EndpointAddr;
+  try {
+    remote = addressVia(relayUrl);
   } catch (cause) {
     throw new InvalidIrohAddressError("Not a valid iroh address.", { cause });
   }
@@ -274,6 +278,9 @@ export async function forwardIroh(
         : { kind: selected.isRelay ? "relay" : "direct", rttMs: selected.rttMs };
     },
     isOpen: () => server.listening && !endpoint.isClosed(),
+    setRelayUrl: (relay) => {
+      remote = addressVia(relay);
+    },
     networkChange: () => endpoint.networkChange(),
     close: async () => {
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));

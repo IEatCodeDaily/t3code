@@ -160,13 +160,6 @@ export function routeKeepsItsHost(route: ConnectionRoute): boolean {
   return kind === "loopback" || kind === "iroh";
 }
 
-function isIrohConnectionId(connectionId: string): boolean {
-  return (
-    /^bearer:[^:]+:iroh:\/\/[0-9a-f]{64}$/i.test(connectionId) ||
-    /^learned:[^:]+:iroh:\/\/[0-9a-f]{64}(?:@|$)/i.test(connectionId)
-  );
-}
-
 /**
  * Whether uploads reach the server with no relay, tunnel, or forward between. Only then may a
  * file pass the usual size cap, and the server checks the same from its side.
@@ -179,28 +172,8 @@ export function isDirectUploadConnection(
 ): boolean {
   const tag = connection?.target._tag;
   if (tag !== "PrimaryConnectionTarget" && tag !== "BearerConnectionTarget") return false;
-  if (connection?.routeKind !== undefined) {
-    switch (connection.routeKind) {
-      case "loopback":
-      case "lan":
-      case "tailnet":
-      case "vpn":
-        return true;
-      case "public":
-        return tailscalePeer;
-      case "iroh":
-      case "ssh":
-      case "relay":
-        return false;
-    }
-  }
-  if (
-    parseIrohUrl(connection!.httpBaseUrl) !== null ||
-    (connection!.target._tag === "BearerConnectionTarget" &&
-      isIrohConnectionId(connection!.target.connectionId))
-  ) {
-    return false;
-  }
+  // Its address is this device's own end of the forward.
+  if (connection!.routeKind === "iroh") return false;
   try {
     const kind = directAddressKind(new URL(connection!.httpBaseUrl).hostname, tailscalePeer);
     return kind === "loopback" || kind === "lan" || kind === "tailnet" || kind === "vpn";

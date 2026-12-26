@@ -42,6 +42,17 @@ export function irohUnavailableError(): ConnectionBlockedError {
   });
 }
 
+/** The server cannot work with this client. A route this device cannot use says nothing about it. */
+export function isIncompatibleServerError(
+  error: ConnectionAttemptError | null,
+): error is ConnectionBlockedError {
+  return (
+    error?._tag === "ConnectionBlockedError" &&
+    error.reason === "unsupported" &&
+    error.hop !== "device"
+  );
+}
+
 /** The host itself answered and refused this device's credential, which pairing again fixes. */
 export function isHostCredentialRefusal(error: ConnectionAttemptError): boolean {
   return (

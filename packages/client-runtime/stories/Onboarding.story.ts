@@ -4,9 +4,12 @@ import { buildPairingAppLink } from "@t3tools/shared/remote";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { BearerConnectionCredential } from "../src/connection/catalog.ts";
 import { ConnectionBlockedError } from "../src/connection/model.ts";
+import { prepareBearerConnectionUpdate } from "../src/connection/onboarding.ts";
 import { isDirectUploadConnection, routeHttpBaseUrl } from "../src/connection/routes.ts";
 import * as Story from "../testkit/story/Story.ts";
 
@@ -58,6 +61,27 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
           expectedHttpBaseUrl: "https://moved.example.test/",
           expectedWsBaseUrl: "wss://moved.example.test/",
         }),
+        Story.do("an iroh address cannot replace a saved URL without pairing", (state) =>
+          Effect.gen(function* () {
+            const exit = yield* Effect.exit(
+              prepareBearerConnectionUpdate({
+                input: {
+                  environmentId: hostA.environmentId,
+                  httpBaseUrl: formatIrohUrl({ endpointId: "9c".repeat(32) }),
+                },
+                entry: Option.fromUndefinedOr(
+                  (yield* SubscriptionRef.get(state.registry().entries)).get(hostA.environmentId),
+                ),
+                credential: Option.some(new BearerConnectionCredential({ token: "unused" })),
+              }),
+            );
+            expect(Exit.isFailure(exit)).toBe(true);
+            const reason = Exit.isFailure(exit) ? exit.cause.reasons[0] : undefined;
+            expect(reason?._tag === "Fail" ? reason.error.message : undefined).toBe(
+              "Pair with that machine again to use this address.",
+            );
+          }),
+        ),
       );
     },
   );

@@ -1048,7 +1048,7 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     },
   );
 
-  it.effect("falls back when an iroh route has no gateway and marks iroh-only unsupported", () => {
+  it.effect("falls back when an iroh route has no gateway and explains an iroh-only failure", () => {
     const idFallback = "4d".repeat(32);
     const idOnly = "5e".repeat(32);
     const relayUrl = "https://iroh-fallback-relay.example.test";
@@ -1087,16 +1087,51 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
         wsBaseUrl: formatIrohUrl({ endpointId: idOnly }),
         bearerToken: "unused-iroh-token",
       }),
+      Story.Client.awaitPhase(irohOnlyBox, "blocked"),
       Story.settle(12),
-      Connection.expectEntry(irohOnlyBox, { unsupported: true }),
-      Story.do("unsupported reason explains iroh is unavailable", (state) =>
-        Effect.gen(function* () {
-          const entry = (yield* SubscriptionRef.get(state.registry().entries)).get(
-            irohOnlyBox.environmentId,
-          );
-          expect(entry?.unsupportedReason?.toLowerCase()).toContain("not available in this client");
-        }),
-      ),
+      // The device lacks iroh; the server is not out of date, and the switch must stay usable.
+      Connection.expectEntry(irohOnlyBox, { enabled: true, unsupported: false }),
+      Connection.expectState(irohOnlyBox, {
+        failure: { tag: "ConnectionBlockedError", reason: "unsupported" },
+        presented: {
+          phase: "error",
+          error: "Iroh connections are not available in this client.",
+        },
+      }),
+    );
+  });
+
+  it.effect("keeps retrying an offline route beside an iroh route this device cannot use", () => {
+    const publicUrl = "https://iroh-sibling.example.test";
+    const irohUrl = formatIrohUrl({ endpointId: "8b".repeat(32) });
+    const box = Story.Host.define("env-iroh-sibling", {
+      label: "Sibling Box",
+      httpBaseUrl: publicUrl,
+    });
+
+    return Story.make({ name: "iroh-unusable-beside-offline-route", hosts: [box] })(
+      Connection.setEndpoint(box, { httpSilent: true, socketSilent: true }),
+      Story.Client.registerBearer(box, {
+        connectionId: `bearer:${box.environmentId}:${irohUrl}`,
+        httpBaseUrl: irohUrl,
+        wsBaseUrl: irohUrl,
+      }),
+      Story.Client.registerBearer(box, {
+        connectionId: `bearer:${box.environmentId}:${publicUrl}`,
+        httpBaseUrl: publicUrl,
+        wsBaseUrl: publicUrl.replace("https:", "wss:"),
+      }),
+      Connection.stepUntil(box, { step: "1 second", maxSteps: 60, phase: "backoff" }),
+      Connection.expectState(box, {
+        phase: "backoff",
+        failure: { tag: "ConnectionTransientError" },
+      }),
+      Connection.setEndpoint(box, { httpSilent: false, socketSilent: false }),
+      Connection.stepUntil(box, { step: "1 second", maxSteps: 120, connected: true }),
+      Connection.expectState(box, {
+        phase: "connected",
+        prepared: { httpBaseUrlContains: publicUrl },
+      }),
     );
   });
 

@@ -482,6 +482,15 @@ export const prepareBearerConnectionUpdate = Effect.fn(
                 : translatableDetail(msg("The environment URL is invalid."))),
             }),
         });
+  // An iroh address names one machine, so only its relay can change. Anything else needs pairing,
+  // which also checks that this device can use iroh.
+  const savedIroh = parseIrohUrl(entry.profile.value.httpBaseUrl);
+  if (iroh?.endpointId !== savedIroh?.endpointId) {
+    return yield* new ConnectionBlockedError({
+      reason: "configuration",
+      ...translatableDetail(msg("Pair with that machine again to use this address.")),
+    });
+  }
   const wsBaseUrl = iroh !== null ? httpBaseUrl : deriveWsBaseUrl(httpBaseUrl);
   const connectionId = entry.target.connectionId;
   return new BearerConnectionRegistration({

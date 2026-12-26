@@ -118,9 +118,6 @@ describe("connection routes", () => {
       ),
     ).toBe(false);
     expect(
-      isDirectUploadConnection({ target: IROH.target, httpBaseUrl: "http://127.0.0.1:45678/" }),
-    ).toBe(false);
-    expect(
       indirectUploadRoute({
         target: IROH.target,
         httpBaseUrl: "http://127.0.0.1:45678/",
