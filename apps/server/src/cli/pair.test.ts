@@ -297,7 +297,10 @@ describe("t3 pair", () => {
         const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
 
         assert.include(output, `Pairing with pair-test (${origin})`);
-        assert.include(output, `Pairing URL: iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example%2F#token=`);
+        assert.include(
+          output,
+          `Pairing URL: iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example%2F#token=`,
+        );
         assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
         assert.notInclude(output, "only reachable from this machine");
 
