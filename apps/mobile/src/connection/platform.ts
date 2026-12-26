@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import { requireOptionalNativeModule } from "expo";
 import Constants from "expo-constants";
 import * as Network from "expo-network";
 import { AppState } from "react-native";
@@ -24,6 +25,7 @@ import * as MobileStorage from "../persistence/mobile-storage";
 import { appAtomRegistry } from "../state/atom-registry";
 import { mobileApplicationActiveWakeup } from "./app-state-wakeups";
 import * as EnvironmentOwnedDataCleanup from "./environment-owned-data-cleanup";
+import { makeIrohGateway, type NativeIroh } from "./irohGateway";
 import { createMobileNetworkState } from "./network-state";
 import * as ConnectionStorage from "./storage";
 
@@ -35,6 +37,11 @@ const mobileNetworkState = createMobileNetworkState({
 
 const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
+
+const irohGateway = makeIrohGateway(
+  requireOptionalNativeModule<NativeIroh>("T3Iroh"),
+  msg("That iroh address is not valid."),
+);
 
 const layerWakeups = Wakeups.layer({
   changes: Stream.mergeAll(
@@ -65,6 +72,10 @@ const layerWakeups = Wakeups.layer({
       networkPathChanges,
     ],
     { concurrency: "unbounded" },
+  ).pipe(
+    Stream.tap((event) =>
+      event === "credentials-changed" || !irohGateway ? Effect.void : irohGateway.networkChange,
+    ),
   ),
 });
 
@@ -112,6 +123,7 @@ const layerCapabilities = Layer.effectContext(
           bearerToken: Effect.succeedNone,
         }),
       ),
+      Context.add(ClientCapabilities.IrohGateway, irohGateway),
       Context.add(ClientCapabilities.AnalyticsDevice, {
         id: storage.loadOrCreateAnalyticsDeviceId.pipe(Effect.option),
       }),

@@ -18,6 +18,8 @@ import { Platform } from "nitro-ui-core";
 
 import type { NetworkPath } from "app-t3platform";
 
+import { makeIrohGateway } from "../../../mobile/src/connection/irohGateway.ts";
+import { t3Platform } from "../platform/native.ts";
 import { m as mNow } from "../i18n/messages.ts";
 import {
   currentAppState,
@@ -115,6 +117,18 @@ const applicationActiveChanges = Stream.callback<
   ).pipe(Effect.asVoid),
 );
 
+const device = t3Platform();
+const irohGateway = makeIrohGateway(
+  typeof device.startIroh === "function"
+    ? {
+        start: (id, relay, relays) => device.startIroh(id, relay, relays),
+        networkChange: () => device.changeIrohNetwork(),
+        stop: (id) => device.stopIroh(id),
+      }
+    : null,
+  msg("That iroh address is not valid."),
+);
+
 const layerWakeups = Wakeups.layer({
   changes: Stream.mergeAll(
     [
@@ -125,6 +139,10 @@ const layerWakeups = Wakeups.layer({
       ),
     ],
     { concurrency: "unbounded" },
+  ).pipe(
+    Stream.tap((event) =>
+      event === "credentials-changed" || !irohGateway ? Effect.void : irohGateway.networkChange,
+    ),
   ),
 });
 
@@ -173,6 +191,7 @@ const layerCapabilities = Layer.succeedContext(
       ClientCapabilities.PrimaryEnvironmentAuth,
       ClientCapabilities.PrimaryEnvironmentAuth.of({ bearerToken: Effect.succeedNone }),
     ),
+    Context.add(ClientCapabilities.IrohGateway, irohGateway),
     Context.add(ClientCapabilities.AnalyticsDevice, { id: Effect.succeedNone }),
     Context.add(
       ClientCapabilities.RelayDeviceIdentity,
