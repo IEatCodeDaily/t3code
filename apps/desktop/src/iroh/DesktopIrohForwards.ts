@@ -5,6 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 
@@ -54,8 +55,13 @@ const loopbackUrls = (port: number): DesktopIrohResolved => ({
 /** @public */
 export const make = Effect.fn("desktop.iroh.make")(function* (
   options: DesktopIrohForwardsLayerOptions,
-) {
+): Effect.fn.Return<
+  DesktopIrohForwards["Service"],
+  never,
+  ElectronPowerMonitor.ElectronPowerMonitor | Scope.Scope
+> {
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
+  const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const loadNative = options.loadNative ?? ((): Promise<unknown> => import("@number0/iroh"));
   const openForward = options.openForward ?? ((remote) => forwardIroh({ remote }));
   const forwards = new Map<string, IrohForward>();
@@ -65,7 +71,7 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
   const retire = (origin: string, forward: IrohForward) => {
     if (forwards.get(origin) !== forward) return Effect.void;
     forwards.delete(origin);
-    return Effect.tryPromise({ try: () => forward.close() }).pipe(Effect.ignore);
+    return Effect.promise(() => forward.close().catch(() => undefined));
   };
 
   const closeAll = Effect.gen(function* () {
@@ -74,12 +80,12 @@ export const make = Effect.fn("desktop.iroh.make")(function* (
       concurrency: "unbounded",
     });
   });
-  yield* Effect.addFinalizer(closeAll);
+  yield* Effect.addFinalizer(() => closeAll);
 
   // A forward that cannot take a network change is not usable afterwards, so the next resolve rebuilds it.
   yield* powerMonitor.onSimpleEvent("resume", () => {
     for (const [origin, forward] of forwards) {
-      void forward.networkChange().catch(() => Effect.runFork(retire(origin, forward)));
+      void forward.networkChange().catch(() => runFork(retire(origin, forward)));
     }
   });
 

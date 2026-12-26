@@ -14,9 +14,10 @@ export const resolveIroh = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.iroh.resolve")(function* (irohUrl) {
     const forwards = yield* DesktopIrohForwards.DesktopIrohForwards;
     return yield* forwards.resolve(irohUrl).pipe(
-      Effect.catchTag("DesktopIrohResolveError", (error) =>
-        Effect.succeed({ reason: error.reason, detail: error.message }),
-      ),
+      Effect.catchTags({
+        DesktopIrohResolveError: (error) =>
+          Effect.succeed({ reason: error.reason, detail: error.message }),
+      }),
     );
   }),
 });

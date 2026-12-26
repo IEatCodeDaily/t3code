@@ -1,14 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { vi } from "vite-plus/test";
-
-vi.mock("electron", () => ({}));
-
 import type { IrohForward } from "@t3tools/iroh";
+
 import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as DesktopIrohForwards from "./DesktopIrohForwards.ts";
 
@@ -85,12 +83,21 @@ function harness(
     },
   }).pipe(
     Layer.provide(
-      Layer.mock(ElectronPowerMonitor.ElectronPowerMonitor, {
-        onSimpleEvent: (name, listener) =>
-          Effect.sync(() => {
-            if (name === "resume") onResume = () => listener();
-          }),
-      }),
+      Layer.succeed(
+        ElectronPowerMonitor.ElectronPowerMonitor,
+        ElectronPowerMonitor.ElectronPowerMonitor.of({
+          isOnBatteryPower: Effect.succeed(false),
+          getSystemIdleTime: Effect.succeed(0),
+          getSystemIdleState: () => Effect.succeed("active"),
+          getCurrentThermalState: Effect.succeed("nominal"),
+          onSimpleEvent: (name, listener) =>
+            Effect.sync(() => {
+              if (name === "resume") onResume = () => listener();
+            }),
+          onThermalStateChange: () => Effect.void,
+          onSpeedLimitChange: () => Effect.void,
+        }),
+      ),
     ),
   );
 
@@ -117,7 +124,7 @@ const forwardsOf = (h: Harness) =>
   DesktopIrohForwards.DesktopIrohForwards.pipe(Effect.provide(h.layer));
 
 const reasonOf = (exit: Exit.Exit<unknown, DesktopIrohForwards.DesktopIrohResolveError>) => {
-  const failure = Exit.isFailure(exit) ? Exit.findError(exit.cause) : Option.none();
+  const failure = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none();
   return Option.isSome(failure) ? failure.value.reason : undefined;
 };
 
@@ -127,7 +134,7 @@ describe("desktop iroh forwards", () => {
       const h = harness({ gated: true });
       const forwards = yield* forwardsOf(h);
 
-      const pending = yield* Effect.fork(
+      const pending = yield* Effect.forkChild(
         Effect.all(
           [
             forwards.resolve(address(1)),
@@ -136,6 +143,7 @@ describe("desktop iroh forwards", () => {
           ],
           { concurrency: "unbounded" },
         ),
+        { startImmediately: true },
       );
       yield* Effect.promise(() => h.entered);
       h.release();
@@ -161,7 +169,9 @@ describe("desktop iroh forwards", () => {
       const h = harness({ gated: true });
       const forwards = yield* forwardsOf(h);
 
-      const abandoned = yield* Effect.fork(forwards.resolve(address(1)));
+      const abandoned = yield* Effect.forkChild(forwards.resolve(address(1)), {
+        startImmediately: true,
+      });
       yield* Effect.promise(() => h.entered);
       yield* Fiber.interrupt(abandoned);
       h.release();
@@ -191,7 +201,7 @@ describe("desktop iroh forwards", () => {
       assert.equal(rebuilt.httpBaseUrl, loopback(h.opened[2]!.port));
 
       yield* forwards.closeAll;
-      yield* Effect.promise(() => Promise.all(h.opened.map((forward) => forward.closed)));
+      yield* Effect.forEach(h.opened, (forward) => Effect.promise(() => forward.closed));
       const fresh = yield* forwards.resolve(address(1));
       assert.equal(h.opened.length, 4);
       assert.equal(fresh.httpBaseUrl, loopback(h.opened[3]!.port));

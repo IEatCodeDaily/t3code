@@ -614,7 +614,7 @@ describe("iroh gateway", () => {
       expect(yield* irohBridge(async () => urls).resolve("iroh://abc/")).toEqual(urls);
 
       const silent = irohBridge(() => new Promise<never>(() => {}));
-      const pending = yield* Effect.fork(silent.resolve("iroh://abc/"));
+      const pending = yield* Effect.forkChild(silent.resolve("iroh://abc/"), { startImmediately: true });
       yield* TestClock.adjust(Duration.seconds(11));
       expect(yield* Fiber.join(pending).pipe(Effect.flip)).toMatchObject({
         _tag: "ConnectionTransientError",
