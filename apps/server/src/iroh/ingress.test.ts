@@ -7,6 +7,8 @@ import { expect, it } from "@effect/vitest";
 import { forwardIroh, hostIroh } from "@t3tools/iroh";
 import { DESKTOP_READINESS_PROOF_PATH } from "@t3tools/shared/desktopReadinessProof";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -67,12 +69,11 @@ it.live("keeps iroh remote on the HTTP listener even with a loopback Host", () =
     );
     const bound = server.address();
     if (!bound || typeof bound === "string") return yield* Effect.die("expected TCP");
+    const client = yield* HttpClient.HttpClient;
     const get = (port: number, path: string, headers?: Record<string, string>) =>
-      Effect.promise(() =>
-        fetch(`http://127.0.0.1:${port}${path}`, { redirect: "manual", headers: headers ?? {} }),
-      );
+      client.get(`http://127.0.0.1:${port}${path}`, { headers: headers ?? {} });
     const route = (port: number, headers?: Record<string, string>) =>
-      get(port, "/route", headers).pipe(Effect.flatMap((r) => Effect.promise(() => r.text())));
+      get(port, "/route", headers).pipe(Effect.flatMap((r) => r.text));
     expect(yield* route(bound.port)).toBe("true:127.0.0.1");
     expect(yield* route(forward.port)).toBe("false:iroh");
     expect(yield* route(forward.port, { "x-forwarded-for": "100.64.0.2" })).toBe("false:iroh");
@@ -82,7 +83,13 @@ it.live("keeps iroh remote on the HTTP listener even with a loopback Host", () =
     expect((yield* get(bound.port, "/")).status).toBe(302);
     expect((yield* get(forward.port, "/")).status).toBe(404);
   }).pipe(
-    Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "iroh-ingress-" })),
-    Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer)),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+    Effect.provide(
+      ServerConfig.layerTest(process.cwd(), { prefix: "iroh-ingress-" }).pipe(
+        Layer.provideMerge(NodeServices.layer),
+        Layer.merge(NodeCrypto.layer),
+        Layer.merge(FetchHttpClient.layer),
+      ),
+    ),
   ),
 );
