@@ -8,6 +8,7 @@ import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { formatHostForUrl, isWildcardHost } from "@t3tools/shared/hostClassification";
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
+import { formatIrohUrl, parseIrohUrl } from "@t3tools/shared/irohUrl";
 import { buildPairingAppLink } from "@t3tools/shared/remote";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import {
@@ -621,8 +622,13 @@ export const pairCommand = Command.make("pair", {
         pairingBaseUrl = resolved.baseUrl;
         notes.push(...resolved.notes);
       } else {
-        pairingBaseUrl = resolveDirectPairingBaseUrl(target.state, yield* HostProcess.Platform);
-        if (isLoopbackHost(new URL(pairingBaseUrl).hostname)) {
+        const irohAddress =
+          target.state.irohUrl === undefined ? null : parseIrohUrl(target.state.irohUrl);
+        pairingBaseUrl =
+          irohAddress === null
+            ? resolveDirectPairingBaseUrl(target.state, yield* HostProcess.Platform)
+            : `${formatIrohUrl(irohAddress)}/pair`;
+        if (irohAddress === null && isLoopbackHost(new URL(pairingBaseUrl).hostname)) {
           const upCommand = yield* resolveHostCliHint(
             "up",
             Option.filter(flags.baseDir, (dir) => dir.trim().length > 0),

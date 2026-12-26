@@ -281,26 +281,30 @@ describe("t3 pair", () => {
         const statePath = NodePath.join(baseDir, "userdata", "server-runtime.json");
         yield* persistServerRuntimeState({
           path: statePath,
-          state: yield* makePersistedServerRuntimeState({
-            config: { host: "127.0.0.1", devUrl: undefined },
-            port,
-          }),
+          state: {
+            ...(yield* makePersistedServerRuntimeState({
+              config: {
+                host: "127.0.0.1",
+                privateNetworkOnly: false,
+                devUrl: undefined,
+              },
+              port,
+            })),
+            irohUrl: `iroh://${"a".repeat(64)}/?relay=https%3A%2F%2Frelay.example`,
+          },
         });
 
         const output = yield* captureStdout(runCli(["pair", "--base-dir", baseDir]));
 
         assert.include(output, `Pairing with pair-test (${origin})`);
-        assert.include(output, `Pairing URL: ${origin}/pair#token=`);
+        assert.include(output, `Pairing URL: iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example#token=`);
         assert.isTrue(output.includes("█") || output.includes("▀") || output.includes("▄"));
-        const { command: upCommand } = yield* resolveHostCliCommand("up", ["--base-dir", baseDir]);
-        assert.include(
-          output,
-          `only reachable from this machine. To reach it from your other devices, run \`${upCommand}\``,
-        );
+        assert.notInclude(output, "only reachable from this machine");
 
         const token = /#token=([A-Z2-9]+)/.exec(output)?.[1];
         assert.isString(token);
-        assert.include(output, `App link: ${buildPairingAppLink(`${origin}/pair#token=${token}`)}`);
+        const pairingUrl = `iroh://${"a".repeat(64)}/pair?relay=https%3A%2F%2Frelay.example#token=${token}`;
+        assert.include(output, `App link: ${buildPairingAppLink(pairingUrl)}`);
 
         const listed = yield* captureStdout(
           runCli(["auth", "pairing", "list", "--base-dir", baseDir, "--json"]),
