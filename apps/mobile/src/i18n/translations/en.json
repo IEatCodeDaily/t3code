@@ -15,6 +15,7 @@
   "744985ab3a0d1e4e": "Cancel",
   "e65bbe9fcd576a10": "OK",
   "5c9546c1890c92e4": "Settings",
+  "09f59e85b0eb9e9c": "That iroh address is not valid.",
   "1c044052eb832c83": ["Sign in to ", ["product"], " to connect this environment."],
   "7869c8cfc8bfe524": ["The ", ["product"], " session is unavailable."],
   "037a4916bf2b0460": ["Could not decode the local connection catalog: ", ["cause"]],
