@@ -1100,20 +1100,21 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     );
   });
 
-  it.effect("learns, refreshes, and drops iroh and re-asks the gateway on network change", () => {
+  it.effect("learns, refreshes, and drops iroh and re-asks the gateway on wake/network", () => {
     const endpointId = "6f".repeat(32);
     const relayUrl = "https://iroh-learned-relay.example.test";
     const irohRelay1 = formatIrohUrl({ endpointId, relayUrl: "https://r1.iroh.example/" });
     const irohRelay2 = formatIrohUrl({ endpointId, relayUrl: "https://r2.iroh.example/" });
     const loopback1 = "http://127.0.0.1:43101";
     const loopback2 = "http://127.0.0.1:43102";
+    const loopback3 = "http://127.0.0.1:43103";
     let activeLoopback = loopback1;
     const gatewayCalls: Array<string> = [];
 
     const box = Story.Host.define("env-iroh-learned", {
       label: "Iroh Learned Box",
       httpBaseUrl: relayUrl,
-      aliasOrigins: [loopback1, loopback2],
+      aliasOrigins: [loopback1, loopback2, loopback3],
       dpopEnabled: true,
     });
 
@@ -1178,25 +1179,49 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
         }),
       ),
 
-      // On network change / reconnect, gateway is asked again and new loopback port is used.
-      Story.do("rotate fake gateway to loopback2 and drop loopback1", (state) => {
+      // Let the upgraded session stabilize, then wake with the old port silently dead.
+      Story.advance("31 seconds"),
+      Story.do("rotate fake gateway to loopback2 and stall loopback1", (state) => {
         activeLoopback = loopback2;
         const oldBehavior = state.host(box).endpointBehavior(loopback1);
         oldBehavior.httpSilent = true;
         oldBehavior.socketSilent = true;
       }),
-      Story.Host.dropSockets(box, { origin: loopback1 }),
-      Story.Network.wakeup("network-changed"),
+      Story.Network.wakeup("application-active-long"),
       Connection.stepUntil(box, {
         step: "200 millis",
         maxSteps: 20,
         preparedUrlIncludes: loopback2,
         connected: true,
       }),
-      Story.do("reconnected via fresh gateway URL and saved profile stays iroh://", (state) =>
+      Story.do("wake re-asked gateway and switched to loopback2", (state) =>
         Effect.gen(function* () {
           const prepared = yield* state.currentPrepared(box.environmentId);
           expect(prepared?.httpBaseUrl).toBe(`${loopback2}/`);
+          expect(gatewayCalls.at(-1)).toBe(irohRelay2);
+        }),
+      ),
+
+      // On network change + socket drop, gateway is asked again for loopback3.
+      Story.advance("31 seconds"),
+      Story.do("rotate fake gateway to loopback3 and drop loopback2", (state) => {
+        activeLoopback = loopback3;
+        const oldBehavior = state.host(box).endpointBehavior(loopback2);
+        oldBehavior.httpSilent = true;
+        oldBehavior.socketSilent = true;
+      }),
+      Story.Host.dropSockets(box, { origin: loopback2 }),
+      Story.Network.wakeup("network-changed"),
+      Connection.stepUntil(box, {
+        step: "200 millis",
+        maxSteps: 20,
+        preparedUrlIncludes: loopback3,
+        connected: true,
+      }),
+      Story.do("reconnected via fresh gateway URL and saved profile stays iroh://", (state) =>
+        Effect.gen(function* () {
+          const prepared = yield* state.currentPrepared(box.environmentId);
+          expect(prepared?.httpBaseUrl).toBe(`${loopback3}/`);
           expect(gatewayCalls.at(-1)).toBe(irohRelay2);
           const entry = (yield* SubscriptionRef.get(state.registry().entries)).get(
             box.environmentId,
