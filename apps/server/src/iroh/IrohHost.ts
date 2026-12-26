@@ -138,7 +138,10 @@ export const make = Effect.fn("IrohHost.make")(function* (
   });
 });
 
-export const layer = Layer.effect(IrohHost, Effect.flatMap(HttpListener, (server) => make(server)));
+export const layer = Layer.effect(
+  IrohHost,
+  Effect.flatMap(HttpListener, (server) => make(server)),
+);
 
 export const runtimeStates = (
   state: PersistedServerRuntimeState,
