@@ -585,7 +585,7 @@ describe("iroh gateway", () => {
   }> = [
     {
       failure: { reason: "unsupported", detail: "no addon" },
-      error: { _tag: "ConnectionBlockedError", reason: "unsupported" },
+      error: { _tag: "ConnectionBlockedError", reason: "unsupported", hop: "device" },
     },
     {
       failure: { reason: "invalid", detail: "not iroh" },

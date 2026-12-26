@@ -227,6 +227,8 @@ function irohResolveFailure(failure: DesktopIrohResolveFailure): ConnectionAttem
       return new ConnectionBlockedError({
         reason: "unsupported",
         ...translatableDetail(msg("This version of T3 Code cannot connect over iroh.")),
+        // Without this the driver reads an incompatible server and gives up on the other routes.
+        hop: "device",
       });
     case "invalid":
       return new ConnectionBlockedError({
