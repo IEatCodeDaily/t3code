@@ -16,6 +16,8 @@
   "e65bbe9fcd576a10": "OK",
   "5c9546c1890c92e4": "Inställningar",
   "09f59e85b0eb9e9c": "Den iroh-adressen är ogiltig.",
+  "caba5292350a8676": ["Det gick inte att öppna en iroh-anslutning: ", ["cause"]],
+  "65178a78ba9612c8": "Det tog för lång tid att öppna en iroh-anslutning.",
   "1c044052eb832c83": ["Logga in på ", ["product"], " för att ansluta den här miljön."],
   "7869c8cfc8bfe524": [["product"], "-sessionen är inte tillgänglig."],
   "037a4916bf2b0460": ["Kunde inte avkoda den lokala anslutningskatalogen: ", ["cause"]],

@@ -17,6 +17,7 @@ import {
 import type { RelayManagedEndpointProviderKind } from "@t3tools/contracts/relay";
 import type { ServerIrohFailure } from "@t3tools/contracts/server";
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { isIrohLocalHost } from "@t3tools/shared/irohUrl";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -171,8 +172,7 @@ export function tunnelUse(
   return {
     // `t3 iroh connect` serves a browser from `<start of the key>.localhost`.
     throughIroh:
-      prepared.routeKind === "iroh" ||
-      /^http:\/\/[0-9a-f]{16}\.localhost:/.test(prepared.httpBaseUrl),
+      prepared.routeKind === "iroh" || isIrohLocalHost(new URL(prepared.httpBaseUrl).hostname),
     throughTunnel: false,
     needsTunnel: signsInThroughConnect(active) && routes.every(signsInThroughConnect),
   };

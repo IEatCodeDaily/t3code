@@ -16,6 +16,8 @@
   "e65bbe9fcd576a10": "Aceptar",
   "5c9546c1890c92e4": "Ajustes",
   "09f59e85b0eb9e9c": "Esa dirección de iroh no es válida.",
+  "caba5292350a8676": ["No se pudo abrir una conexión de iroh: ", ["cause"]],
+  "65178a78ba9612c8": "Se agotó el tiempo al abrir una conexión de iroh.",
   "1c044052eb832c83": ["Inicia sesión en ", ["product"], " para conectar este entorno."],
   "7869c8cfc8bfe524": ["La sesión de ", ["product"], " no está disponible."],
   "037a4916bf2b0460": ["No se pudo decodificar el catálogo de conexiones local: ", ["cause"]],

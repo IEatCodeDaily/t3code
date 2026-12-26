@@ -105,8 +105,8 @@ Release builds compile part of the JavaScript into the binary, so they are not s
 - Swift receives JS callbacks as `any Callback<(Args), Return>` and calls them with
   `callAndForget`, not as closures. Don't name a spec parameter after a C++ keyword such as
   `template`.
-- Clerk needs iOS 17. `patches/nitro-ui-cli@0.6.1.patch` raises the iOS 16 that the
-  CLI writes into its generated app package.
+- Clerk needs iOS 17 and iroh needs 17.5. `patches/nitro-ui-cli@0.6.1.patch` raises the iOS 16 that
+  the CLI writes into its generated app package.
 - `patches/nitro-ui-renderer@0.6.1.patch` makes `List` re-measure a cell whose
   content changed height (flow layout keeps a cell's first size otherwise) and caches text
   measurement and cell portal updates. Native views whose height changes outside a React commit

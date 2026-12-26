@@ -17,6 +17,10 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+// Not 127.0.0.1: the localhost preview proxies all other loopback traffic of every WebView, and
+// skips this address. Both apps' connection/platform.ts and tunnel webviews must match.
+private const val LOCAL_HOST = "127.0.0.2"
+
 class IrohForwards {
   private val lock = Mutex()
   private val forwards = mutableMapOf<String, Forward>()
@@ -37,7 +41,7 @@ class IrohForwards {
           val mode = if (relays.isEmpty()) null else RelayMode.customFromUrls(relays)
           val endpoint = Endpoint.bind(EndpointOptions(relayMode = mode))
           try {
-            val listener = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
+            val listener = ServerSocket(0, 32, InetAddress.getByName(LOCAL_HOST))
             forwards[id] = Forward(listener, endpoint, address)
             listener.localPort
           } catch (error: Exception) {
@@ -68,12 +72,16 @@ class IrohForwards {
   }
 }
 
+private const val MAX_CLIENTS = 64
+
 private class Forward(
   val listener: ServerSocket,
   val endpoint: Endpoint,
   @Volatile var address: EndpointAddr,
 ) {
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  // Each open socket blocks two threads. A limited view adds its own instead of using up the app's 64.
+  private val scope =
+    CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(2 * MAX_CLIENTS + 1))
   private val clients = ConcurrentHashMap.newKeySet<Socket>()
   private val dialLock = Mutex()
   private var connection: Connection? = null
@@ -81,7 +89,7 @@ private class Forward(
     try {
       while (isActive) {
         val client = listener.accept()
-        if (clients.size >= 64) {
+        if (clients.size >= MAX_CLIENTS) {
           client.close()
           continue
         }

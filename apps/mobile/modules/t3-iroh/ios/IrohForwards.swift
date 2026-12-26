@@ -26,7 +26,11 @@ actor IrohForwards {
   }
 
   func networkChange() async {
-    for forward in forwards.values { await forward.networkChange() }
+    for (id, forward) in forwards {
+      await forward.networkChange()
+      // iOS can take a suspended app's listening socket. The next start opens a new one.
+      if !(await forward.answers()), forwards[id] === forward { await stop(id) }
+    }
   }
 
   func stop(_ id: String) async { await forwards.removeValue(forKey: id)?.close() }
@@ -93,6 +97,25 @@ private actor Forward {
 
   func networkChange() async {
     if let bound = try? await endpoint.value { await bound.networkChange() }
+  }
+
+  func answers() async -> Bool {
+    guard started, opening.isEmpty else { return true }
+    guard listener.state == .ready, let port = listener.port else { return false }
+    let probe = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
+    let states = AsyncStream<NWConnection.State> { continuation in
+      probe.stateUpdateHandler = { continuation.yield($0) }
+    }
+    probe.start(queue: .global())
+    defer { probe.cancel() }
+    for await state in states {
+      switch state {
+      case .ready: return true
+      case .failed, .waiting, .cancelled: return false
+      default: continue
+      }
+    }
+    return false
   }
 
   func close() async {

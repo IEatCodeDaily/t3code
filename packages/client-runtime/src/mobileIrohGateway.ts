@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { msg } from "gt-i18n";
 
 import { irohUnavailableError } from "./connection/errors.ts";
-import { ConnectionBlockedError } from "./connection/model.ts";
+import { ConnectionBlockedError, ConnectionTransientError } from "./connection/model.ts";
 import { translatableDetail } from "./errors/translatable.ts";
 
 export interface NativeIroh {
@@ -12,8 +12,11 @@ export interface NativeIroh {
   stop(endpointId: string): Promise<void>;
 }
 
-/** The phone apps' `IrohGateway`, over the native forwarder they share. */
-export function makeMobileIrohGateway(native: NativeIroh | null) {
+/**
+ * The phone apps' `IrohGateway`, over the native forwarder they share. `localHost` is the address
+ * that forwarder listens on.
+ */
+export function makeMobileIrohGateway(native: NativeIroh | null, localHost: string) {
   if (!native) return null;
   const invalidAddress = () =>
     new ConnectionBlockedError({
@@ -31,12 +34,33 @@ export function makeMobileIrohGateway(native: NativeIroh | null) {
       // Native start checks the existing listener by endpoint id on every resolve. Never cache a port.
       const port = yield* Effect.tryPromise({
         try: () => native.start(address.endpointId, address.relayUrl ?? "", []),
-        catch: irohUnavailableError,
-      }).pipe(Effect.timeoutOrElse({ duration: "10 seconds", orElse: irohUnavailableError }));
+        catch: (cause) =>
+          new ConnectionTransientError({
+            reason: "remote-unavailable",
+            ...translatableDetail(
+              msg`Could not open an iroh connection: ${{ cause: String(cause) }}`,
+            ),
+          }),
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: "10 seconds",
+          orElse: () =>
+            Effect.fail(
+              new ConnectionTransientError({
+                reason: "timeout",
+                ...translatableDetail(msg("Opening an iroh connection timed out.")),
+              }),
+            ),
+        }),
+      );
       // Zero is reserved for a well-formed hex id that the native key parser rejected.
       if (port === 0) return yield* invalidAddress();
+      // -1 means this device has no native library.
       if (!Number.isInteger(port) || port < 1 || port > 65535) return yield* irohUnavailableError();
-      return { httpBaseUrl: `http://127.0.0.1:${port}/`, wsBaseUrl: `ws://127.0.0.1:${port}/` };
+      return {
+        httpBaseUrl: `http://${localHost}:${port}/`,
+        wsBaseUrl: `ws://${localHost}:${port}/`,
+      };
     }),
   };
 }

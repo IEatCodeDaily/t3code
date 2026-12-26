@@ -179,6 +179,30 @@ it.effect("switches off during a bind that hangs, and closes the endpoint if it 
   }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
 );
 
+it.effect("never binds again while an earlier bind is still open", () =>
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const first = Promise.withResolvers<Awaited<ReturnType<typeof hostIroh>>>();
+    const events: Array<string> = [];
+    const endpoint = (name: string) => ({
+      address: () => ({ endpointId: "a".repeat(64) }),
+      close: async () => void events.push(`close ${name}`),
+    });
+    const host = yield* IrohHost.make(NodeHttp.createServer(), () => {
+      events.push("bind");
+      return events.length === 1 ? first.promise : Promise.resolve(endpoint("second"));
+    });
+    yield* settings.updateSettings({ irohEnabled: true });
+    yield* advancing(nextState(host, "failed"));
+    // Several retries later it still waits for the first one.
+    for (let minute = 0; minute < 5; minute++) yield* TestClock.adjust("1 minute");
+    expect(events).toEqual(["bind"]);
+    first.resolve(endpoint("first"));
+    yield* advancing(nextState(host, "ready"));
+    expect(events).toEqual(["bind", "close first", "bind"]);
+  }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
+);
+
 it.effect("stops while the settings cannot be read, and comes back", () =>
   Effect.gen(function* () {
     const settings = yield* ServerSettings.ServerSettingsService;

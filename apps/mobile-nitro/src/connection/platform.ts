@@ -2,6 +2,7 @@ import {
   ConnectionBlockedError,
   ConnectionTransientError,
   Connectivity,
+  type NetworkStatus,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
 import { makeMobileIrohGateway } from "@t3tools/client-runtime/mobile-iroh-gateway";
@@ -44,9 +45,22 @@ const CLERK_TOKEN_TIMEOUT = "15 seconds";
 const networkStatus = (path: NetworkPath) =>
   path.status === "online" || path.status === "offline" ? path.status : "unknown";
 
+const device = t3Platform();
+const irohGateway = makeMobileIrohGateway(
+  typeof device.startIroh === "function"
+    ? {
+        start: (id, relay, relays) => device.startIroh(id, relay, relays),
+        networkChange: () => device.changeIrohNetwork(),
+        stop: (id) => device.stopIroh(id),
+      }
+    : null,
+  // Android's address is LOCAL_HOST in IrohForwards.kt, which says why.
+  Platform.OS === "android" ? "127.0.0.2" : "127.0.0.1",
+);
+
 const layerConnectivity = Connectivity.layer({
   status: Effect.sync(() => networkStatus(currentNetworkPath())),
-  changes: Stream.callback((queue) =>
+  changes: Stream.callback<NetworkStatus>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         const offer = () => Queue.offerUnsafe(queue, networkStatus(currentNetworkPath()));
@@ -61,6 +75,11 @@ const layerConnectivity = Connectivity.layer({
       }),
       (stop) => Effect.sync(stop),
     ).pipe(Effect.asVoid),
+  ).pipe(
+    // A move through offline is no path change, and iroh does not notice it by itself on Android.
+    Stream.tap((status) =>
+      status === "online" && irohGateway ? irohGateway.networkChange : Effect.void,
+    ),
   ),
 });
 
@@ -115,17 +134,6 @@ const applicationActiveChanges = Stream.callback<
     }),
     (stop) => Effect.sync(stop),
   ).pipe(Effect.asVoid),
-);
-
-const device = t3Platform();
-const irohGateway = makeMobileIrohGateway(
-  typeof device.startIroh === "function"
-    ? {
-        start: (id, relay, relays) => device.startIroh(id, relay, relays),
-        networkChange: () => device.changeIrohNetwork(),
-        stop: (id) => device.stopIroh(id),
-      }
-    : null,
 );
 
 const layerWakeups = Wakeups.layer({

@@ -37,6 +37,9 @@ export const irohOrigin = (address: IrohAddress): string => `iroh://${address.en
 export const irohLocalHost = (endpointId: string, port: number): string =>
   `${endpointId.slice(0, 16)}.localhost:${port}`;
 
+export const isIrohLocalHost = (hostname: string): boolean =>
+  /^[0-9a-f]{16}\.localhost$/.test(hostname);
+
 export function formatIrohUrl(address: IrohAddress): string {
   const query =
     address.relayUrl === undefined

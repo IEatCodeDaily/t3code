@@ -21,7 +21,7 @@ import * as Stream from "effect/Stream";
 import { requireOptionalNativeModule } from "expo";
 import Constants from "expo-constants";
 import * as Network from "expo-network";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import { authClientMetadata } from "../lib/authClientMetadata";
 import * as Runtime from "../lib/runtime";
@@ -32,16 +32,24 @@ import * as EnvironmentOwnedDataCleanup from "./environment-owned-data-cleanup";
 import { createMobileNetworkState } from "./network-state";
 import * as ConnectionStorage from "./storage";
 
-const mobileNetworkState = createMobileNetworkState({
-  getNetworkState: () => Network.getNetworkStateAsync(),
-  addNetworkStateListener: (listener) => Network.addNetworkStateListener(listener),
-  addAppStateListener: (listener) => AppState.addEventListener("change", listener),
-});
+const irohGateway = makeMobileIrohGateway(
+  requireOptionalNativeModule<NativeIroh>("T3Iroh"),
+  // Android's address is LOCAL_HOST in IrohForwards.kt, which says why.
+  Platform.OS === "android" ? "127.0.0.2" : "127.0.0.1",
+);
+
+const mobileNetworkState = createMobileNetworkState(
+  {
+    getNetworkState: () => Network.getNetworkStateAsync(),
+    addNetworkStateListener: (listener) => Network.addNetworkStateListener(listener),
+    addAppStateListener: (listener) => AppState.addEventListener("change", listener),
+  },
+  // A move through offline is no path change, and iroh does not notice it by itself on Android.
+  irohGateway?.networkChange,
+);
 
 const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
-
-const irohGateway = makeMobileIrohGateway(requireOptionalNativeModule<NativeIroh>("T3Iroh"));
 
 const layerWakeups = Wakeups.layer({
   changes: Stream.mergeAll(
