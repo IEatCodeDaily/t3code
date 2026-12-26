@@ -419,7 +419,7 @@ export const make = Effect.gen(function* () {
                   routeKeepsItsHost(route),
                 ),
               ),
-              Effect.catch(() => Effect.succeed<RouteCheck>("silent")),
+              Effect.orElseSucceed((): RouteCheck => "silent"),
             );
     return check.pipe(
       Effect.withSpan("ConnectionDriver.checkRoute", {
