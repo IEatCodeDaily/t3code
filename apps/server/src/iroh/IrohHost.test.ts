@@ -15,6 +15,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import * as DirectEndpoints from "../environment/DirectEndpoints.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as PreviewTunnel from "../preview/PreviewTunnel.ts";
 import * as ServerActivation from "../serverActivation.ts";
@@ -141,6 +142,21 @@ it.effect("survives native bind failure and can be switched off", () =>
     yield* settings.updateSettings({ irohEnabled: false });
     yield* nextState(host, "off");
   }).pipe(Effect.provide(Layer.merge(ManagedPolicy.layerTest(), dependencies))),
+);
+
+it.effect("refreshes iroh alongside settled LAN endpoints even if the snapshot is stale", () =>
+  Effect.gen(function* () {
+    const url = `iroh://${"b".repeat(64)}/`;
+    const lan = { kind: "lan" as const, httpBaseUrl: "http://192.168.1.2:3773/" };
+    const iroh = { kind: "iroh" as const, httpBaseUrl: url };
+    const discovery = yield* DirectEndpoints.startDiscovery({
+      resolve: () => Effect.succeed([lan, iroh]),
+      resolveAvailable: () => Effect.succeed([lan, iroh]),
+      irohUrls: Stream.make(null, url, null),
+    });
+    expect(yield* discovery.initial).toEqual([lan, iroh]);
+    expect(yield* Stream.runCollect(discovery.updates)).toEqual([[lan], [lan, iroh], [lan]]);
+  }),
 );
 
 it.effect("publishes each route without dropping the other", () =>

@@ -7,7 +7,7 @@ import * as NodeNet from "node:net";
 const forwarded = new WeakSet<NodeNet.Socket>();
 
 export const isIrohRequest = (request: HttpServerRequest.HttpServerRequest) =>
-  forwarded.has(NodeHttpServerRequest.toIncomingMessage(request).socket);
+  forwarded.has(NodeHttpServerRequest.toIncomingMessage(request)?.socket);
 
 export const listen = Effect.fn("IrohHost.listen")(function* (server: NodeNet.Server) {
   const sockets = new Set<NodeNet.Socket>();
@@ -30,5 +30,5 @@ export const listen = Effect.fn("IrohHost.listen")(function* (server: NodeNet.Se
       const { port } = listener.address() as NodeNet.AddressInfo;
       resume(Effect.succeed({ host, port }));
     });
-  });
+  }).pipe(Effect.uninterruptible);
 });
