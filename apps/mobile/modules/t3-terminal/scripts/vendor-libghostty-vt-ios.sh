@@ -15,5 +15,15 @@ unzip -q "${scratch}/ghostty.zip" 'ghostty-vt.xcframework/*' -d "$scratch"
 framework="${scratch}/ghostty-vt.xcframework"
 rm -r "${framework}/macos-arm64_x86_64"
 /usr/libexec/PlistBuddy -c 'Delete :AvailableLibraries:0' "${framework}/Info.plist"
+# Static XCFrameworks share one include/ directory, and iroh-ffi puts its module map at the top.
+# Xcode finds a nested map only in a directory named after its module.
+for slice in "$framework"/*/; do
+  headers="${slice}Headers"
+  map="$headers/module.modulemap"
+  grep -Fxq '    umbrella header "ghostty/vt.h"' "$map"
+  mkdir "$headers/GhosttyVt"
+  sed 's|ghostty/vt\.h|../ghostty/vt.h|' "$map" > "$headers/GhosttyVt/module.modulemap"
+  rm "$map"
+done
 mkdir -p "${module_dir}/Vendor/libghostty-vt"
 rsync -a --delete "${framework}/" "${module_dir}/Vendor/libghostty-vt/ghostty-vt.xcframework/"
