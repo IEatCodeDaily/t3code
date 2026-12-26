@@ -29,4 +29,5 @@ it.effect("carries a failure to the renderer as data, which cannot read an Error
       yield* Effect.exit(run("https://example.com/")),
       Exit.succeed({ reason: "invalid", detail: "Not an iroh address." }),
     );
-  }));
+  }),
+);

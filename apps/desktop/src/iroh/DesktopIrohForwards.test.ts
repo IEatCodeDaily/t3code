@@ -162,7 +162,8 @@ describe("desktop iroh forwards", () => {
       const hinted = yield* forwards.resolve(address(1, "https://new.example/"));
       assert.equal(hinted.httpBaseUrl, expected.httpBaseUrl);
       assert.equal(h.opened.length, 2);
-    }));
+    }),
+  );
 
   it.effect("keeps a forward that finishes opening after its waiter left", () =>
     Effect.gen(function* () {
@@ -180,7 +181,8 @@ describe("desktop iroh forwards", () => {
       const reused = yield* forwards.resolve(address(1));
       assert.equal(reused.httpBaseUrl, loopback(h.opened[0]!.port));
       assert.equal(h.opened.length, 1);
-    }));
+    }),
+  );
 
   it.effect("replaces a forward that died and tells the live ones when the device wakes", () =>
     Effect.gen(function* () {
@@ -205,7 +207,8 @@ describe("desktop iroh forwards", () => {
       const fresh = yield* forwards.resolve(address(1));
       assert.equal(h.opened.length, 4);
       assert.equal(fresh.httpBaseUrl, loopback(h.opened[3]!.port));
-    }));
+    }),
+  );
 
   it.effect("tells a malformed address, a missing addon and a failed open apart", () =>
     Effect.gen(function* () {
@@ -220,7 +223,8 @@ describe("desktop iroh forwards", () => {
       assert.equal(reasonOf(malformed), "invalid");
       assert.equal(reasonOf(yield* Effect.exit(forwards.resolve(address(1)))), "unsupported");
       assert.equal(h.opened.length, 0);
-    }));
+    }),
+  );
 
   it.effect("tries again after an open failed", () =>
     Effect.gen(function* () {
@@ -232,5 +236,6 @@ describe("desktop iroh forwards", () => {
       assert.equal(reasonOf(failed), "unreachable");
       h.failOpen = false;
       assert.equal((yield* forwards.resolve(address(1))).httpBaseUrl, loopback(h.opened[0]!.port));
-    }));
+    }),
+  );
 });

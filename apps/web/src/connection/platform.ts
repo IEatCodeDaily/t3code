@@ -236,7 +236,9 @@ function irohResolveFailure(failure: DesktopIrohResolveFailure): ConnectionAttem
     case "unreachable":
       return new ConnectionTransientError({
         reason: "remote-unavailable",
-        ...translatableDetail(msg`Could not reach the machine over iroh: ${{ detail: failure.detail }}`),
+        ...translatableDetail(
+          msg`Could not reach the machine over iroh: ${{ detail: failure.detail }}`,
+        ),
       });
   }
 }
@@ -252,7 +254,9 @@ export function makeIrohGateway(bridge: DesktopBridge | undefined) {
         catch: (cause) =>
           new ConnectionTransientError({
             reason: "remote-unavailable",
-            ...translatableDetail(msg`Could not open an iroh connection: ${{ cause: String(cause) }}`),
+            ...translatableDetail(
+              msg`Could not open an iroh connection: ${{ cause: String(cause) }}`,
+            ),
           }),
       }).pipe(Effect.timeoutOption(IROH_RESOLVE_TIMEOUT));
       if (Option.isNone(result)) {

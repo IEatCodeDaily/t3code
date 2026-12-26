@@ -606,7 +606,8 @@ describe("iroh gateway", () => {
       const gateway = irohBridge(async () => row.failure);
       const error = yield* gateway.resolve("iroh://abc/").pipe(Effect.flip);
       expect(error).toMatchObject(row.error);
-    }));
+    }),
+  );
 
   it.effect("returns the loopback URLs, and gives up when the shell never answers", () =>
     Effect.gen(function* () {
@@ -614,11 +615,14 @@ describe("iroh gateway", () => {
       expect(yield* irohBridge(async () => urls).resolve("iroh://abc/")).toEqual(urls);
 
       const silent = irohBridge(() => new Promise<never>(() => {}));
-      const pending = yield* Effect.forkChild(silent.resolve("iroh://abc/"), { startImmediately: true });
+      const pending = yield* Effect.forkChild(silent.resolve("iroh://abc/"), {
+        startImmediately: true,
+      });
       yield* TestClock.adjust(Duration.seconds(11));
       expect(yield* Fiber.join(pending).pipe(Effect.flip)).toMatchObject({
         _tag: "ConnectionTransientError",
         reason: "timeout",
       });
-    }));
+    }),
+  );
 });
