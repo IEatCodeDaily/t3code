@@ -44,21 +44,33 @@ export const irohConnectCommand = Command.make("connect", {
       } catch {
         return yield* Console.error("iroh is unavailable on this platform: its native binary is missing.");
       }
+      const remote = {
+        endpointId: address.endpointId,
+        ...(relayUrls?.[0]
+          ? { relayUrl: relayUrls[0] }
+          : address.relayUrl
+            ? { relayUrl: address.relayUrl }
+            : {}),
+      };
+      let fellBackToFreePort = false;
       const forward = yield* Effect.acquireUseRelease(
-        Effect.promise(() =>
-          iroh.forwardIroh({
-            remote: {
-              endpointId: address.endpointId,
-              ...(relayUrls?.[0]
-                ? { relayUrl: relayUrls[0] }
-                : address.relayUrl
-                  ? { relayUrl: address.relayUrl }
-                  : {}),
-            },
-            ...(relayUrls === undefined ? {} : { relayUrls }),
-            port: port === 0 ? endpointIdPort(address.endpointId) : port,
-          }),
-        ).pipe(
+        Effect.tryPromise(async () => {
+          const stablePort = port === 0 ? endpointIdPort(address.endpointId) : port;
+          try {
+            return await iroh.forwardIroh({
+              remote,
+              ...(relayUrls === undefined ? {} : { relayUrls }),
+              port: stablePort,
+            });
+          } catch (cause) {
+            if (port !== 0 || !String(cause).includes("EADDRINUSE")) throw cause;
+            fellBackToFreePort = true;
+            return await iroh.forwardIroh({
+              remote,
+              ...(relayUrls === undefined ? {} : { relayUrls }),
+            });
+          }
+        }).pipe(
           Effect.catch((cause) =>
             Console.error(
               String(cause).includes("EADDRINUSE")
@@ -75,6 +87,9 @@ export const irohConnectCommand = Command.make("connect", {
             ).pipe(Effect.catch(() => Effect.succeed(null)));
             if (response === null || !response.ok) {
               return yield* Console.error("The remote machine did not answer as a T3 server.");
+            }
+            if (fellBackToFreePort) {
+              yield* Console.log(`The stable port was taken; using free port ${forward.port}.`);
             }
             yield* Console.log(`Open ${baseUrl} in your browser.`);
             const token = new URL(pairingLink).hash.match(/(?:^|&)token=([^&]+)/)?.[1];
