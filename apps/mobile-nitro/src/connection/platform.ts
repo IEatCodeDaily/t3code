@@ -2,7 +2,6 @@ import {
   ConnectionBlockedError,
   ConnectionTransientError,
   Connectivity,
-  type NetworkStatus,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
 import { makeMobileIrohGateway } from "@t3tools/client-runtime/mobile-iroh-gateway";
@@ -60,7 +59,7 @@ const irohGateway = makeMobileIrohGateway(
 
 const layerConnectivity = Connectivity.layer({
   status: Effect.sync(() => networkStatus(currentNetworkPath())),
-  changes: Stream.callback<NetworkStatus>((queue) =>
+  changes: Stream.callback((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
         const offer = () => Queue.offerUnsafe(queue, networkStatus(currentNetworkPath()));
@@ -75,11 +74,6 @@ const layerConnectivity = Connectivity.layer({
       }),
       (stop) => Effect.sync(stop),
     ).pipe(Effect.asVoid),
-  ).pipe(
-    // A move through offline is no path change, and iroh does not notice it by itself on Android.
-    Stream.tap((status) =>
-      status === "online" && irohGateway ? irohGateway.networkChange : Effect.void,
-    ),
   ),
 });
 
@@ -146,12 +140,24 @@ const layerWakeups = Wakeups.layer({
       ),
     ],
     { concurrency: "unbounded" },
-  ).pipe(
-    Stream.tap((event) =>
-      event === "credentials-changed" || !irohGateway ? Effect.void : irohGateway.networkChange,
-    ),
   ),
 });
+
+/** Without this iroh keeps its old network paths, on Android above all. */
+const layerIrohNetworkChanges = Layer.effectDiscard(
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (!irohGateway) return [];
+      return [
+        onNetworkPathChange(irohGateway.networkChange),
+        onAppStateChange((state) => {
+          if (state === "active") irohGateway.networkChange();
+        }),
+      ];
+    }),
+    (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
+  ),
+);
 
 const layerCapabilities = Layer.succeedContext(
   Context.make(
@@ -241,6 +247,7 @@ const layerPlatformConnectionSource = Layer.succeed(
 export const layer = Layer.mergeAll(
   layerConnectivity,
   layerWakeups,
+  layerIrohNetworkChanges,
   layerCapabilities,
   layerPlatformConnectionSource,
   EnvironmentCache.layer,

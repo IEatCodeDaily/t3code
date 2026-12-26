@@ -16,7 +16,7 @@ describe("mobile iroh", () => {
         httpBaseUrl: "http://127.0.0.2:1234/",
         wsBaseUrl: "ws://127.0.0.2:1234/",
       });
-      yield* gateway.networkChange;
+      gateway.networkChange();
       expect(networkChange).toHaveBeenCalledOnce();
       const next = yield* gateway.resolve(`${url}?relay=https://relay.example`);
       expect(start).toHaveBeenLastCalledWith(id, "https://relay.example/", []);

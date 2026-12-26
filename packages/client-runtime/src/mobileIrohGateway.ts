@@ -24,10 +24,8 @@ export function makeMobileIrohGateway(native: NativeIroh | null, localHost: stri
       ...translatableDetail(msg("That iroh address is not valid.")),
     });
   return {
-    networkChange: Effect.tryPromise({
-      try: () => native.networkChange(),
-      catch: irohUnavailableError,
-    }).pipe(Effect.timeoutOption("3 seconds"), Effect.ignore),
+    /** Call once per change from one place. Nothing waits for it, since a bind can hold it up. */
+    networkChange: () => void native.networkChange().catch(() => undefined),
     resolve: Effect.fn("mobile.iroh.resolve")(function* (url: string) {
       const address = parseIrohUrl(url);
       if (!address) return yield* invalidAddress();

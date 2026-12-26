@@ -25,12 +25,9 @@ actor IrohForwards {
     }
   }
 
-  func networkChange() async {
-    for (id, forward) in forwards {
-      await forward.networkChange()
-      // iOS can take a suspended app's listening socket. The next start opens a new one.
-      if !(await forward.answers()), forwards[id] === forward { await stop(id) }
-    }
+  func networkChange() {
+    // Each in its own task: one that is still opening must not hold up the others.
+    for forward in forwards.values { Task { await forward.networkChange() } }
   }
 
   func stop(_ id: String) async { await forwards.removeValue(forKey: id)?.close() }
@@ -67,7 +64,9 @@ private actor Forward {
     if let hint { address = hint }
     let bound = try await endpoint.value
     guard !bound.isClosed() else { return nil }
-    if started && listener.state == .ready { return listener.port.map { Int($0.rawValue) } }
+    if started, listener.state == .ready, let port = listener.port {
+      return await refusesConnections(port) ? nil : Int(port.rawValue)
+    }
     if started && opening.isEmpty { return nil }
     return try await withCheckedThrowingContinuation { continuation in
       opening.append(continuation)
@@ -97,25 +96,6 @@ private actor Forward {
 
   func networkChange() async {
     if let bound = try? await endpoint.value { await bound.networkChange() }
-  }
-
-  func answers() async -> Bool {
-    guard started, opening.isEmpty else { return true }
-    guard listener.state == .ready, let port = listener.port else { return false }
-    let probe = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
-    let states = AsyncStream<NWConnection.State> { continuation in
-      probe.stateUpdateHandler = { continuation.yield($0) }
-    }
-    probe.start(queue: .global())
-    defer { probe.cancel() }
-    for await state in states {
-      switch state {
-      case .ready: return true
-      case .failed, .waiting, .cancelled: return false
-      default: continue
-      }
-    }
-    return false
   }
 
   func close() async {
@@ -165,20 +145,18 @@ private actor Forward {
       client.cancel()
       clients[id] = nil
     }
-    guard let stream = try? await connection(endpoint).openBi() else { return }
+    // Dial only for a client that sends something. `refusesConnections` never does.
+    guard var chunk = try? await receive(from: client), chunk.data?.isEmpty == false,
+      let stream = try? await connection(endpoint).openBi()
+    else { return }
     let send = stream.send()
     let recv = stream.recv()
     async let download: Void = downloadTo(client, from: recv)
     do {
       while true {
-        let (data, done): (Data?, Bool) = try await withCheckedThrowingContinuation { continuation in
-          client.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, done, error in
-            if let error { continuation.resume(throwing: error) }
-            else { continuation.resume(returning: (data, done)) }
-          }
-        }
-        if let data, !data.isEmpty { try await send.writeAll(buf: data) }
-        if done { break }
+        if let data = chunk.data, !data.isEmpty { try await send.writeAll(buf: data) }
+        if chunk.done { break }
+        chunk = try await receive(from: client)
       }
       try await send.finish()
     } catch {
@@ -187,6 +165,15 @@ private actor Forward {
       try? await recv.stop(errorCode: 0)
     }
     await download
+  }
+
+  private func receive(from client: NWConnection) async throws -> (data: Data?, done: Bool) {
+    try await withCheckedThrowingContinuation { continuation in
+      client.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, done, error in
+        if let error { continuation.resume(throwing: error) }
+        else { continuation.resume(returning: (data, done)) }
+      }
+    }
   }
 
   private func downloadTo(_ client: NWConnection, from recv: RecvStream) async {
@@ -210,4 +197,30 @@ private actor Forward {
       try? await recv.stop(errorCode: 0)
     }
   }
+}
+
+/// iOS can take a suspended app's listening socket while its listener still says it is ready.
+/// Only a refusal counts: a slow or interrupted check must not drop live connections.
+private func refusesConnections(_ port: NWEndpoint.Port) async -> Bool {
+  let probe = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
+  let states = AsyncStream<NWConnection.State> { continuation in
+    probe.stateUpdateHandler = { continuation.yield($0) }
+  }
+  probe.start(queue: .global())
+  let deadline = Task {
+    try await Task.sleep(for: .seconds(2))
+    probe.cancel()
+  }
+  defer {
+    deadline.cancel()
+    probe.cancel()
+  }
+  for await state in states {
+    switch state {
+    case .waiting(.posix(.ECONNREFUSED)), .failed(.posix(.ECONNREFUSED)): return true
+    case .ready, .failed, .cancelled: return false
+    default: continue
+    }
+  }
+  return false
 }

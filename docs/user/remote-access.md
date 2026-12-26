@@ -68,7 +68,7 @@ Iroh connects your devices without T3 Connect or a VPN, and with no limit on the
 
 1. On the host, turn on **Settings → Sharing & access → Iroh connections**.
 2. Run `t3 pair` there and copy the **Iroh app link** (desktop and mobile apps) or the **Iroh pairing URL** (browser).
-3. In the desktop or mobile app, open the link or paste it where you add an environment. For a browser, run `t3 iroh connect <link>` on the computer you are using and open the address it prints. Keep that command running while you use it.
+3. In the desktop app, open the link. In the mobile app, paste it where you add an environment. For a browser, run `t3 iroh connect <link>` on the computer you are using and open the address it prints. Keep that command running while you use it.
 
 The address only gets a device to the sign-in page; it still has to pair. The hosted web app and phone browsers cannot use iroh, so use T3 Connect there.
 

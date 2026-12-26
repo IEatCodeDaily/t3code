@@ -38,15 +38,11 @@ const irohGateway = makeMobileIrohGateway(
   Platform.OS === "android" ? "127.0.0.2" : "127.0.0.1",
 );
 
-const mobileNetworkState = createMobileNetworkState(
-  {
-    getNetworkState: () => Network.getNetworkStateAsync(),
-    addNetworkStateListener: (listener) => Network.addNetworkStateListener(listener),
-    addAppStateListener: (listener) => AppState.addEventListener("change", listener),
-  },
-  // A move through offline is no path change, and iroh does not notice it by itself on Android.
-  irohGateway?.networkChange,
-);
+const mobileNetworkState = createMobileNetworkState({
+  getNetworkState: () => Network.getNetworkStateAsync(),
+  addNetworkStateListener: (listener) => Network.addNetworkStateListener(listener),
+  addAppStateListener: (listener) => AppState.addEventListener("change", listener),
+});
 
 const layerConnectivity = mobileNetworkState.layerConnectivity;
 const networkPathChanges = mobileNetworkState.networkPathChanges;
@@ -80,12 +76,23 @@ const layerWakeups = Wakeups.layer({
       networkPathChanges,
     ],
     { concurrency: "unbounded" },
-  ).pipe(
-    Stream.tap((event) =>
-      event === "credentials-changed" || !irohGateway ? Effect.void : irohGateway.networkChange,
-    ),
   ),
 });
+
+/** Without this iroh keeps its old network paths, on Android above all. */
+const layerIrohNetworkChanges = Layer.effectDiscard(
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      if (!irohGateway) return [];
+      const network = Network.addNetworkStateListener(irohGateway.networkChange);
+      const app = AppState.addEventListener("change", (state) => {
+        if (state === "active") irohGateway.networkChange();
+      });
+      return [() => network.remove(), () => app.remove()];
+    }),
+    (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
+  ),
+);
 
 const layerCapabilities = Layer.effectContext(
   Effect.gen(function* () {
@@ -218,6 +225,7 @@ export const layer: Layer.Layer<
   Runtime.layer,
   layerConnectivity,
   layerWakeups,
+  layerIrohNetworkChanges,
   layerProvidedCapabilities,
   layerPlatformConnectionSource,
   EnvironmentOwnedDataCleanup.layer,

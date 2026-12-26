@@ -8,7 +8,9 @@ const NARROW_MODULE_MAP = `${MARKER}
     # React Native builds every pod that uses a Swift package into one shared folder. CocoaPods'
     # umbrella header claims that whole folder, so a second such pod (Clerk is the first) fails with
     # "umbrella already covers this directory". CocoaPods allows no custom module map here.
-    installer.pod_targets.select { |target| target.name == 'T3Iroh' }.each do |target|
+    iroh_targets = installer.pod_targets.select { |target| target.pod_name == 'T3Iroh' }
+    raise "T3Code: the T3Iroh pod is missing" if iroh_targets.empty?
+    iroh_targets.each do |target|
       contents = File.read(target.module_map_path)
       contents = contents.sub('umbrella header', 'header').sub(/^\\s*module \\* \\{ export \\* \\}\\n/, '')
       raise "T3Code: unexpected T3Iroh module map" if contents =~ /umbrella header|module \\*/ || contents !~ /^\\s*header "/
