@@ -1,8 +1,9 @@
 import { PortSchema } from "@t3tools/contracts/baseSchemas";
-import type { forwardIroh } from "@t3tools/iroh";
+import type { forwardIroh, IrohForward } from "@t3tools/iroh";
 import { type IrohAddress, parseIrohUrl } from "@t3tools/shared/irohUrl";
 import { getPairingTokenFromUrl, readPairingAppLink } from "@t3tools/shared/remote";
 import { parseUrl } from "@t3tools/shared/url";
+import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -25,7 +26,7 @@ export class LocalPortTakenError extends Schema.TaggedError<LocalPortTakenError>
   { port: Schema.Number },
 ) {
   override get message(): string {
-    return `Port ${String(this.port)} is already in use on this computer. Choose another with --port.`;
+    return `Port ${String(this.port)} is not available on this computer. Choose another with --port.`;
   }
 
   override get [CliError.userMessage]() {
@@ -51,7 +52,10 @@ const openForward = (options: Omit<ForwardOptions, "port">, port: number) =>
     Effect.tryPromise({
       try: async () => (await import("@t3tools/iroh")).forwardIroh({ ...options, port }),
       catch: (cause) =>
-        cause instanceof Error && "code" in cause && cause.code === "EADDRINUSE"
+        // Windows reserves port ranges for Hyper-V and WSL, and refuses them with EACCES.
+        cause instanceof Error &&
+        "code" in cause &&
+        (cause.code === "EADDRINUSE" || cause.code === "EACCES")
           ? new LocalPortTakenError({ port })
           : new CliError.UserError({
               cause: `Could not open the iroh connection: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -67,20 +71,12 @@ export const startIrohForward = Effect.fn("iroh.startForward")(function* (input:
   readonly port: Option.Option<number>;
 }) {
   const { options } = input;
+  const usual = defaultLocalPort(options.remote.endpointId);
   const forward = yield* Option.match(input.port, {
     onSome: (port) => openForward(options, port),
     onNone: () =>
-      openForward(options, defaultLocalPort(options.remote.endpointId)).pipe(
-        Effect.catchTags({
-          LocalPortTakenError: ({ port }) =>
-            openForward(options, 0).pipe(
-              Effect.tap((opened) =>
-                Console.log(
-                  `Port ${port} is in use, so this run uses ${opened.port}. Your browser may ask you to pair again.`,
-                ),
-              ),
-            ),
-        }),
+      openForward(options, usual).pipe(
+        Effect.catchTags({ LocalPortTakenError: () => openForward(options, 0) }),
       ),
   });
   const baseUrl = `http://127.0.0.1:${forward.port}`;
@@ -93,6 +89,11 @@ export const startIrohForward = Effect.fn("iroh.startForward")(function* (input:
           : "That machine answered over iroh, but not as a T3 Code server.",
     });
   }
+  if (Option.isNone(input.port) && forward.port !== usual) {
+    yield* Console.log(
+      `Port ${usual} is not available, so this run uses ${forward.port}. Your browser may ask you to pair again.`,
+    );
+  }
   yield* Console.log(
     [
       `Connected to ${probed.descriptor.label}.`,
@@ -101,6 +102,34 @@ export const startIrohForward = Effect.fn("iroh.startForward")(function* (input:
     ].join("\n"),
   );
   return forward;
+});
+
+/** Reports each change of path until interrupted. */
+export const watchIrohPath = Effect.fn("iroh.watchPath")(function* (
+  forward: Pick<IrohForward, "path" | "networkChange">,
+) {
+  let reported: string | undefined;
+  let checkedAt = yield* Clock.currentTimeMillis;
+  while (true) {
+    const kind = forward.path()?.kind;
+    if (kind !== reported) {
+      reported = kind;
+      yield* Console.log(
+        kind === undefined
+          ? "Connection lost. It reconnects when your browser tries again."
+          : kind === "direct"
+            ? "Connected directly."
+            : "Connected through a relay, which is slower.",
+      );
+    }
+    yield* Effect.sleep("2 seconds");
+    const now = yield* Clock.currentTimeMillis;
+    // A gap this long means the computer slept, and may have woken on another network.
+    if (now - checkedAt > 10_000) {
+      yield* Effect.tryPromise(() => forward.networkChange()).pipe(Effect.ignore);
+    }
+    checkedAt = now;
+  }
 });
 
 const irohConnectCommand = Command.make("connect", {
@@ -137,19 +166,7 @@ const irohConnectCommand = Command.make("connect", {
         token: parsed.token,
         port,
       });
-      let reported: string | undefined;
-      while (true) {
-        const kind = forward.path()?.kind;
-        if (kind !== undefined && kind !== reported) {
-          reported = kind;
-          yield* Console.log(
-            kind === "direct"
-              ? "Connected directly."
-              : "Connected through a relay, which is slower.",
-          );
-        }
-        yield* Effect.sleep("2 seconds");
-      }
+      return yield* watchIrohPath(forward);
     }, Effect.scoped),
   ),
 );

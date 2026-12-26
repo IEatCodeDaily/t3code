@@ -7,11 +7,13 @@ import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
 import { hostIroh } from "@t3tools/iroh";
 import { buildPairingAppLink } from "@t3tools/shared/remote";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
 
-import { defaultLocalPort, parseIrohLink, startIrohForward } from "./iroh.ts";
+import { defaultLocalPort, parseIrohLink, startIrohForward, watchIrohPath } from "./iroh.ts";
 
 const endpointId = "ab".repeat(32);
 const relayUrl = "https://relay.example/";
@@ -80,7 +82,7 @@ describe("t3 iroh connect", () => {
 
       assert.notEqual(forward.port, taken);
       const output = (yield* TestConsole.logLines).join("\n");
-      assert.include(output, `Port ${taken} is in use`);
+      assert.include(output, `Port ${taken} is not available`);
       assert.include(output, "Connected to iroh-test.");
       assert.include(output, `Open http://127.0.0.1:${forward.port}/pair#token=ABC234`);
 
@@ -91,6 +93,27 @@ describe("t3 iroh connect", () => {
       }).pipe(Effect.flip);
       assert.equal(refused._tag, "LocalPortTakenError");
     }).pipe(Effect.scoped, Effect.provide([FetchHttpClient.layer, TestConsole.layer])),
+  );
+
+  it.effect("reports a lost connection and the reconnect after it", () =>
+    Effect.gen(function* () {
+      let kind: "direct" | null = "direct";
+      const watching = yield* watchIrohPath({
+        path: () => (kind === null ? null : { kind, rttMs: 1 }),
+        networkChange: () => Promise.resolve(),
+      }).pipe(Effect.forkScoped);
+      yield* TestClock.adjust("4 seconds");
+      kind = null;
+      yield* TestClock.adjust("4 seconds");
+      kind = "direct";
+      yield* TestClock.adjust("4 seconds");
+      yield* Fiber.interrupt(watching);
+      assert.deepEqual(yield* TestConsole.logLines, [
+        "Connected directly.",
+        "Connection lost. It reconnects when your browser tries again.",
+        "Connected directly.",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(TestConsole.layer)),
   );
 
   it.effect("fails when the machine is not a T3 server", () =>

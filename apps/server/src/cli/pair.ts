@@ -614,9 +614,14 @@ export const pairCommand = Command.make("pair", {
 
       const notes: Array<string> = [];
       let pairingBaseUrl: string;
+      const policy = yield* ManagedPolicy.ManagedPolicy.pipe(Effect.provide(ManagedPolicy.layer));
+      // The policy can be newer than the running server that recorded the address.
+      const irohAddress =
+        target.state.irohUrl !== undefined && ManagedLimits.allowsRemoteClients(policy)
+          ? parseIrohUrl(target.state.irohUrl)
+          : null;
       if (flags.tailscale) {
         // Serve stays on after this command exits, so refuse before turning it on.
-        const policy = yield* ManagedPolicy.ManagedPolicy.pipe(Effect.provide(ManagedPolicy.layer));
         if (!ManagedLimits.allowsRemoteClients(policy)) {
           return yield* ManagedLimits.refuseRemoteClients(
             policy,
@@ -637,7 +642,7 @@ export const pairCommand = Command.make("pair", {
             Option.filter(flags.baseDir, (dir) => dir.trim().length > 0),
           );
           notes.push(
-            `This URL is only reachable from this machine. To reach it from your other devices, run \`${upCommand}\`, or re-run with --tailscale.`,
+            `${irohAddress === null ? "This URL" : "The first pairing URL"} is only reachable from this machine. To reach it from your other devices, run \`${upCommand}\`, or re-run with --tailscale.`,
           );
         } else if (target.state.privateNetworkOnly) {
           notes.push(
@@ -659,8 +664,6 @@ export const pairCommand = Command.make("pair", {
         label: flags.label,
       });
       const pairingUrl = buildPairingUrl(pairingBaseUrl, issued.credential);
-      const irohAddress =
-        target.state.irohUrl === undefined ? null : parseIrohUrl(target.state.irohUrl);
       const irohPairingUrl =
         irohAddress === null
           ? undefined
