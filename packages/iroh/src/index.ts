@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- raw TCP sockets are piped to QUIC streams, with half-close.
+import * as NodeModule from "node:module";
 import * as NodeNet from "node:net";
 import * as NodeStream from "node:stream";
 import * as NodeStreamPromises from "node:stream/promises";
@@ -61,10 +62,12 @@ export interface IrohForward {
 }
 
 // Loaded on first use: the native addon is about 20 MB and has no build for some platforms.
-const loadIroh = () => import("@number0/iroh");
+// The packaged `t3` executable can only `require` modules from disk, not `import` them.
+const requireIroh = NodeModule.createRequire(import.meta.url);
+const loadIroh = () => requireIroh("@number0/iroh") as typeof import("@number0/iroh");
 
 async function bindEndpoint(options: IrohEndpointOptions, accept: boolean): Promise<Endpoint> {
-  const iroh = await loadIroh();
+  const iroh = loadIroh();
   const builder = iroh.Endpoint.builder();
   if (options.offline) iroh.presetMinimal(builder);
   else iroh.presetN0(builder);
@@ -217,7 +220,7 @@ export async function forwardIroh(
     readonly port?: number;
   },
 ): Promise<IrohForward> {
-  const iroh = await loadIroh();
+  const iroh = loadIroh();
   const { endpointId, relayUrl, directAddresses } = options.remote;
   const addressVia = (relay: string | undefined) =>
     new iroh.EndpointAddr(
