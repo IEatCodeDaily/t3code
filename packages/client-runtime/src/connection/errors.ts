@@ -37,7 +37,7 @@ export function credentialMissingError(connectionId: string): ConnectionBlockedE
 export function irohUnavailableError(): ConnectionBlockedError {
   return new ConnectionBlockedError({
     reason: "unsupported",
-    ...translatableDetail(msg("Iroh connections are not available in this client.")),
+    ...translatableDetail(msg("The iroh tunnel is not available in this client.")),
     hop: "device",
   });
 }

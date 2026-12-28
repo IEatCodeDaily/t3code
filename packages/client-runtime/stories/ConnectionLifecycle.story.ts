@@ -1097,7 +1097,7 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
           failure: { tag: "ConnectionBlockedError", reason: "unsupported" },
           presented: {
             phase: "error",
-            error: "Iroh connections are not available in this client.",
+            error: "The iroh tunnel is not available in this client.",
           },
         }),
       );

@@ -76,7 +76,7 @@ export const ACCESS_SETTINGS: ReadonlyArray<{
   },
   {
     id: "iroh",
-    label: msg("Iroh connections"),
+    label: msg("Iroh tunnel"),
     description: msg("Any network, no T3 Connect"),
   },
   {
@@ -112,6 +112,20 @@ export interface AccessSettingsEnvironment {
     AccessSettingId,
     { readonly on: boolean; readonly saving: boolean }
   >;
+}
+
+/** The iroh address an environment reports, once its tunnel is on and running. */
+export function irohTunnelAddress(
+  config: AccessSettingsEnvironment["config"],
+): string | null {
+  return config?.directEndpoints?.find((endpoint) => endpoint.kind === "iroh")?.httpBaseUrl ?? null;
+}
+
+/** The environments whose iroh tunnel can be pasted into another machine's T3 Code. */
+export function irohTunnelEnvironments(
+  environments: ReadonlyArray<AccessSettingsEnvironment>,
+): ReadonlyArray<AccessSettingsEnvironment> {
+  return environments.filter((entry) => irohTunnelAddress(entry.config) !== null);
 }
 
 /**
@@ -408,7 +422,7 @@ export function accessSettingOffQuestion(
   if (lost.length === 0) return null;
   const names = lost.map(({ environment }) => environment.label).join(", ");
   return {
-    title: resolve(msg("Turn off iroh connections?")),
+    title: resolve(msg("Turn off the iroh tunnel?")),
     message: resolve(
       msg`You're connected to ${{ environments: names }} this way, so this device will disconnect.`,
     ),

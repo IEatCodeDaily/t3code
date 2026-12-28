@@ -1748,10 +1748,12 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "iroh-connections",
-    title: msg("Iroh connections"),
+    title: msg("Iroh tunnel"),
     to: "/settings/access",
     targetId: "access-settings",
-    searchTerms: [msg("peer to peer p2p quic direct remote access relay any network without vpn")],
+    searchTerms: [
+      msg("peer to peer p2p quic direct remote access relay any network without vpn link paste pair"),
+    ],
   },
   {
     id: "preview-tunnel",

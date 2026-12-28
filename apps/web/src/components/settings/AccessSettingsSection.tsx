@@ -27,7 +27,7 @@ import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import { scopedSwitch } from "@t3tools/client-runtime/scoped-switch";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { cloudLinkCommands } from "../../cloud/linkEnvironmentAtoms";
 import { cloudLinkStateAtom } from "../../cloud/cloudLinkState";
@@ -55,6 +55,7 @@ import { Switch } from "../ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { accessEnvironmentsAtom } from "./accessEnvironments";
+import { IrohTunnelLinks } from "./IrohTunnelLink";
 import { useDelayedStatus } from "../../hooks/useDelayedStatus";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
@@ -117,6 +118,7 @@ export function IrohSettingRow({ environmentId }: { readonly environmentId: Envi
       title={setting(SEARCH_IDS.iroh).title}
       description={m(IROH_DESCRIPTION)}
       settings={[entry]}
+      action={<IrohTunnelLinks environments={[entry]} />}
     />
   );
 }
@@ -168,6 +170,7 @@ export function AccessSettingsSection() {
               title={title}
               description={presence === "checking" ? gt`Checking…` : descriptions[id]}
               settings={settings}
+              action={id === "iroh" ? <IrohTunnelLinks environments={settings} /> : undefined}
             />
           );
         })}
@@ -292,10 +295,12 @@ function AccessSwitch(props: {
   readonly title: string;
   readonly description: string;
   readonly settings: ReadonlyArray<AccessSettingsEnvironment>;
+  /** Shown beside the switch; the iroh tunnel's link lives here. */
+  readonly action?: ReactNode;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { id, title, settings } = props;
+  const { id, title, settings, action } = props;
   const state = scopedSwitch(
     settings.flatMap((entry) => accessSettingTarget(id, entry) ?? []),
     m,
@@ -363,6 +368,7 @@ function AccessSwitch(props: {
       }
       control={
         <div className="flex items-center gap-2">
+          {action}
           <span className="flex size-4 items-center justify-center">
             {slow ? <Spinner /> : null}
           </span>
