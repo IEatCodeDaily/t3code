@@ -1752,7 +1752,9 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/access",
     targetId: "access-settings",
     searchTerms: [
-      msg("peer to peer p2p quic direct remote access relay any network without vpn link paste pair"),
+      msg(
+        "peer to peer p2p quic direct remote access relay any network without vpn link paste pair",
+      ),
     ],
   },
   {

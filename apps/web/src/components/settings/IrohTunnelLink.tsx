@@ -39,7 +39,11 @@ import { Spinner } from "../ui/spinner";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
 /** "Show link" for every machine here whose iroh tunnel is on: the link pairs another machine. */
-export function IrohTunnelLinks({ environments }: { readonly environments: ReadonlyArray<AccessSettingsEnvironment> }) {
+export function IrohTunnelLinks({
+  environments,
+}: {
+  readonly environments: ReadonlyArray<AccessSettingsEnvironment>;
+}) {
   const ready = irohTunnelEnvironments(environments);
   if (ready.length === 0) return null;
   return ready.map((entry) => (
@@ -116,7 +120,7 @@ function IrohTunnelLink({
     <>
       <Button size="xs" variant="outline" onClick={show}>
         <LinkIcon className="size-3" />
-        {named ? <T>Show link for {{ label }}</T> : <T>Show link</T>}
+        {named ? gt`Show link for ${{ label }}` : gt`Show link`}
       </Button>
       <Dialog open={open} onOpenChange={change}>
         <DialogPopup className="max-w-xl">
@@ -135,14 +139,18 @@ function IrohTunnelLink({
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <Input readOnly value={link.url} className="font-mono text-xs" />
+                <Input readOnly value={link.url} />
                 <Button
                   size="icon-xs"
                   variant="outline"
                   aria-label={gt`Copy link`}
                   onClick={() => copyToClipboard(link.url, undefined)}
                 >
-                  {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+                  {isCopied ? (
+                    <CheckIcon className="size-3.5" />
+                  ) : (
+                    <CopyIcon className="size-3.5" />
+                  )}
                 </Button>
               </div>
             )}

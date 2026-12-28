@@ -115,9 +115,7 @@ export interface AccessSettingsEnvironment {
 }
 
 /** The iroh address an environment reports, once its tunnel is on and running. */
-export function irohTunnelAddress(
-  config: AccessSettingsEnvironment["config"],
-): string | null {
+export function irohTunnelAddress(config: AccessSettingsEnvironment["config"]): string | null {
   return config?.directEndpoints?.find((endpoint) => endpoint.kind === "iroh")?.httpBaseUrl ?? null;
 }
 
