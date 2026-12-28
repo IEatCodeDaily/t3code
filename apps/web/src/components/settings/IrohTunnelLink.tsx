@@ -17,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { CheckIcon, CopyIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
-import { T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useCopyToClipboard, namedClipboardTarget } from "../../hooks/useCopyToClipboard";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { authEnvironment } from "~/state/auth";
@@ -85,7 +85,7 @@ function IrohTunnelLink({
     setMinting(true);
     const result = await createPairingCredential({
       environmentId,
-      input: { label: "Iroh tunnel", scopes },
+      input: { label: m(msg("Iroh tunnel")), scopes },
     });
     if (result._tag === "Success") {
       setLink({
