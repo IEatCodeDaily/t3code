@@ -39,7 +39,9 @@ interface MintedLink {
 }
 
 /** "Show link" under the Iroh tunnel switch, for each machine here whose tunnel is on. */
-export function IrohTunnelLinks(props: {
+export function IrohTunnelLinks({
+  settings,
+}: {
   readonly settings: ReadonlyArray<AccessSettingsEnvironment>;
 }) {
   const ready = irohTunnelEnvironments(settings).filter(

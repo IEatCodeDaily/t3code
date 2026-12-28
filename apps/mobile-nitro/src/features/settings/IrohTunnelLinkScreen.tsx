@@ -87,7 +87,9 @@ export function IrohTunnelLinkScreen() {
     }
   });
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Starting the mint publishes pending state, as a media load does.
     void mint();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Runs again when the address arrives, access changes, or the user asks for a new link.
   }, [attempt, address, unavailable]);
 
   return (
@@ -99,11 +101,7 @@ export function IrohTunnelLinkScreen() {
       background={theme.sheet}
     >
       <Text fontSize={14} lineHeight={20} color={theme.secondary} numberOfLines={0}>
-        {m(
-          msg(
-            "On the other machine, open T3 Code, choose Add environment, and paste this link.",
-          ),
-        )}
+        {m(msg("On the other machine, open T3 Code, choose Add environment, and paste this link."))}
       </Text>
       {link === null ? (
         unavailable === null ? (
