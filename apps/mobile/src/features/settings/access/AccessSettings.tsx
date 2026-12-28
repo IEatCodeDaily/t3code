@@ -25,7 +25,7 @@ import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import { scopedSwitch } from "@t3tools/client-runtime/scoped-switch";
 import * as Effect from "effect/Effect";
 import { getMessages, msg, useGT, useMessages } from "gt-react-native";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Linking } from "react-native";
 
 import type { AppSymbolName } from "../../../components/ui/AppSymbol";
@@ -42,6 +42,7 @@ import { refreshManagedRelayEnvironments } from "../../cloud/managedRelayState";
 import { hasCloudPublicConfig, resolveCloudPublicConfig } from "../../cloud/publicConfig";
 import { openAccount } from "../../layout/account-presentation";
 import { SettingsSection } from "../components/SettingsSection";
+import { IrohTunnelLinks } from "./IrohTunnelLink";
 import { accessEnvironmentsAtom } from "./accessClients";
 
 const linkStateAtom = createCloudLinkStateAtom(connectionAtomRuntime);
@@ -121,13 +122,15 @@ export function AccessSettingsSection(props: {
           ) : null;
         }
         return (
-          <AccessSwitch
-            key={id}
-            id={id}
-            label={messages(label)}
-            description={presence === "checking" ? gt`Checking…` : messages(description)}
-            settings={settings}
-          />
+          <Fragment key={id}>
+            <AccessSwitch
+              id={id}
+              label={messages(label)}
+              description={presence === "checking" ? gt`Checking…` : messages(description)}
+              settings={settings}
+            />
+            {id === "iroh" ? <IrohTunnelLinks settings={settings} /> : null}
+          </Fragment>
         );
       })}
       {tunnelProblems(settings, messages).map(({ environmentId, label, message, helpUrl }) => (

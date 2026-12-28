@@ -88,6 +88,7 @@ function selectedSettingsRowId(detail: SelectedSplitDetail | null): string | nul
     case "AccessPermissions":
     case "AccessClient":
     case "PairingLink":
+    case "IrohTunnelLink":
       return "access";
     case "Notifications":
       return "notifications";

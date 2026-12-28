@@ -108,6 +108,7 @@ export type SettingsLinkScreen =
         | "AccessPermissions"
         | "AccessClient"
         | "PairingLink"
+        | "IrohTunnelLink"
         | "AddEnvironment"
         | "ServerSettings"
         | "ProviderEnvironments"

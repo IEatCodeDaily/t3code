@@ -42,6 +42,7 @@ import { McpServerScreen, McpServerVariableScreen } from "./McpServerScreen.tsx"
 import { NavigationTabsScreen } from "./NavigationTabsScreen.tsx";
 import { NotificationsScreen } from "./NotificationsScreen.tsx";
 import { PairingLinkScreen } from "./PairingLinkScreen.tsx";
+import { IrohTunnelLinkScreen } from "./IrohTunnelLinkScreen.tsx";
 import { ChatScreen, GeneralScreen, KeyboardScreen, LanguageScreen } from "./PreferencePages.tsx";
 import { ProjectScreen, ProjectsScreen } from "./ProjectsScreen.tsx";
 import {
@@ -168,6 +169,11 @@ export function SettingsTab() {
         name="PairingLink"
         component={PairingLinkScreen}
         options={{ title: m(msg("New pairing link")) }}
+      />
+      <SettingsStack.Screen
+        name="IrohTunnelLink"
+        component={IrohTunnelLinkScreen}
+        options={{ title: m(msg("Iroh tunnel")) }}
       />
       <SettingsStack.Screen
         name="AddEnvironment"

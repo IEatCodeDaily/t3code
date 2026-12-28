@@ -52,6 +52,7 @@ const presentations: Partial<Record<keyof TabStackRoutes | keyof SettingsRoutes,
   ImagePreview: modal,
   VoiceModels: sheet(0.75),
   CloudVoice: sheet(0.75),
+  IrohTunnelLink: sheet(0.5),
   // A long form, so it opens at full height.
   McpServer: { presentation: "formSheet", sheetDetents: [1] },
   CustomModel: { presentation: "formSheet", sheetDetents: [1] },
