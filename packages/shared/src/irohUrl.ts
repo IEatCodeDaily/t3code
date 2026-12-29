@@ -1,3 +1,4 @@
+import { isSecureRelayUrl } from "./relayUrl.ts";
 import { parseUrl } from "./url.ts";
 
 export interface IrohAddress {
@@ -22,7 +23,7 @@ export function parseIrohUrl(value: string): IrohAddress | null {
   const relay = parseUrl(new URLSearchParams(query ?? "").get(RELAY_PARAM) ?? "");
   return {
     endpointId,
-    ...(relay?.protocol === "https:" ? { relayUrl: relay.href } : {}),
+    ...(relay && isSecureRelayUrl(relay.href) ? { relayUrl: relay.href } : {}),
   };
 }
 

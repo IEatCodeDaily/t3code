@@ -43,7 +43,10 @@ describe("iroh URLs", () => {
     }
   });
 
-  it("drops a relay that is not HTTPS", () => {
-    expect(parseIrohUrl(`iroh://${endpointId}/?relay=http://r.example/`)).toEqual({ endpointId });
-  });
+  it.each(["http://r.example/", "https://user:pass@r.example/", "https://r.example/path"])(
+    "drops the relay %s",
+    (relay) => {
+      expect(parseIrohUrl(`iroh://${endpointId}/?relay=${relay}`)).toEqual({ endpointId });
+    },
+  );
 });
