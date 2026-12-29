@@ -15,6 +15,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import * as DateTime from "effect/DateTime";
 import { CheckIcon, CopyIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -90,7 +91,7 @@ function IrohTunnelLink({
     if (result._tag === "Success") {
       setLink({
         url: resolveDirectPairingUrl(irohTunnelAddress(entry.config)!, result.value.credential),
-        expiresAt: String(result.value.expiresAt),
+        expiresAt: DateTime.formatIso(result.value.expiresAt),
       });
     } else if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
