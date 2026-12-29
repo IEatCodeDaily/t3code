@@ -250,6 +250,7 @@ it.effect("refreshes iroh and why it failed alongside settled LAN endpoints", ()
     const discovery = yield* DirectEndpoints.startDiscovery({
       resolve: () => Effect.succeed([lan, iroh]),
       resolveAvailable: () => Effect.succeed([lan, iroh]),
+      subscribeChanges: Effect.succeed(Stream.empty),
       irohStates: Stream.make<Array<IrohHost.State>>(
         { status: "failed", reason: "bind" },
         { status: "ready", url },

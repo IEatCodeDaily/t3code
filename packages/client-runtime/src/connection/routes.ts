@@ -29,7 +29,7 @@ import type { M } from "gt-i18n";
 
 export type { ConnectionRouteKind } from "./model.ts";
 
-const RELAY_ROUTE_ID = "relay";
+export const RELAY_ROUTE_ID = "relay";
 
 export function connectionRouteId(target: ConnectionTarget): string {
   switch (target._tag) {
