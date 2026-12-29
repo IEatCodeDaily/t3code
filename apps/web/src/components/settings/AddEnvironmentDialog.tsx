@@ -1,6 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
-import { ChevronsLeftRightEllipsisIcon, PlusIcon, TerminalIcon } from "lucide-react";
+import { ChevronsLeftRightEllipsisIcon, PlusIcon, TerminalIcon, WaypointsIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -66,6 +66,7 @@ import {
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const SSH_PROTOCOL_NAME = "SSH";
+type SavedBackendMode = "remote" | "iroh" | "ssh";
 const EMPTY_DISCOVERED_SSH_HOSTS: ReadonlyArray<DesktopDiscoveredSshHost> = [];
 // known_hosts can list one host on several ports. Its own bracketed form keeps an IPv6
 // host's port separate from the address; no portless known_hosts entry has that form.
@@ -119,7 +120,7 @@ export function AddEnvironmentDialog({
     }
     return keys;
   })();
-  const [savedBackendMode, setSavedBackendMode] = useState<"remote" | "ssh">("remote");
+  const [savedBackendMode, setSavedBackendMode] = useState<SavedBackendMode>("remote");
   const [savedBackendHost, setSavedBackendHost] = useState(prefill?.host ?? "");
   const [savedBackendPairingCode, setSavedBackendPairingCode] = useState("");
   const [savedBackendSshHost, setSavedBackendSshHost] = useState("");
@@ -383,7 +384,7 @@ export function AddEnvironmentDialog({
     setSavedBackendHost(value);
   };
   const renderConnectionModeCard = (input: {
-    readonly mode: "remote" | "ssh";
+    readonly mode: SavedBackendMode;
     readonly title: string;
     readonly description: string;
     readonly icon?: ReactNode;
@@ -427,39 +428,46 @@ export function AddEnvironmentDialog({
     );
   };
 
+  const isIrohMode = savedBackendMode === "iroh";
   const renderRemoteFields = () => (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+      <div className={cn("grid gap-3", isIrohMode && "sm:grid-cols-1")}>
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-foreground">
-            <T>Host</T>
+            {isIrohMode ? gt`Link` : <T>Host</T>}
           </span>
           <Input
             dir="ltr"
             value={savedBackendHost}
             onChange={(event) => handleSavedBackendHostChange(event.target.value)}
-            placeholder="backend.example.com"
+            placeholder={isIrohMode ? gt`Paste the iroh tunnel link` : "backend.example.com"}
             disabled={isAddingSavedBackend}
             spellCheck={false}
           />
         </label>
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-foreground">
-            <T>Pairing code</T>
-          </span>
-          <Input
-            data-broadcast-field
-            value={savedBackendPairingCode}
-            onChange={(event) => setSavedBackendPairingCode(event.target.value)}
-            placeholder={gt`PAIRCODE`}
-            disabled={isAddingSavedBackend}
-            spellCheck={false}
-          />
-        </label>
+        {isIrohMode ? null : (
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-foreground">
+              <T>Pairing code</T>
+            </span>
+            <Input
+              data-broadcast-field
+              value={savedBackendPairingCode}
+              onChange={(event) => setSavedBackendPairingCode(event.target.value)}
+              placeholder={gt`PAIRCODE`}
+              disabled={isAddingSavedBackend}
+              spellCheck={false}
+            />
+          </label>
+        )}
       </div>
       <div>
         <span className="mt-1 block text-2xs text-muted-foreground">
-          <T>Paste a full pairing URL here to fill both fields automatically.</T>
+          {isIrohMode ? (
+            gt`On the other machine: Settings → Sharing & access → Iroh tunnel → Show link.`
+          ) : (
+            <T>Paste a full pairing URL here to fill both fields automatically.</T>
+          )}
         </span>
       </div>
     </div>
@@ -703,12 +711,18 @@ export function AddEnvironmentDialog({
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={cn("grid gap-3", desktopBridge ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
               {renderConnectionModeCard({
                 mode: "remote",
                 title: gt`Remote link`,
                 description: gt`Enter a backend host and pairing code.`,
                 icon: <ChevronsLeftRightEllipsisIcon aria-hidden className="size-4" />,
+              })}
+              {renderConnectionModeCard({
+                mode: "iroh",
+                title: gt`Iroh tunnel`,
+                description: gt`Paste the link from the other machine's Iroh tunnel. Any network, no T3 Connect.`,
+                icon: <WaypointsIcon aria-hidden className="size-4" />,
               })}
               {desktopBridge
                 ? renderConnectionModeCard({
