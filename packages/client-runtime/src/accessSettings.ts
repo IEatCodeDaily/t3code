@@ -119,11 +119,13 @@ export function irohTunnelAddress(config: AccessSettingsEnvironment["config"]): 
   return config?.directEndpoints?.find((endpoint) => endpoint.kind === "iroh")?.httpBaseUrl ?? null;
 }
 
-/** The environments whose iroh tunnel can be pasted into another machine's T3 Code. */
+/** The environments whose iroh tunnel is on and whose pairing link this client may create. */
 export function irohTunnelEnvironments(
   environments: ReadonlyArray<AccessSettingsEnvironment>,
 ): ReadonlyArray<AccessSettingsEnvironment> {
-  return environments.filter((entry) => irohTunnelAddress(entry.config) !== null);
+  return environments.filter(
+    ({ environment, config }) => environment.canCreateLink && irohTunnelAddress(config) !== null,
+  );
 }
 
 /**

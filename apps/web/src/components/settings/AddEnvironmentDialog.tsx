@@ -711,19 +711,27 @@ export function AddEnvironmentDialog({
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-4">
-            <div className={cn("grid gap-3", desktopBridge ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+            <div
+              className={cn(
+                "grid gap-3",
+                desktopBridge?.resolveIroh ? "sm:grid-cols-3" : "sm:grid-cols-2",
+              )}
+            >
               {renderConnectionModeCard({
                 mode: "remote",
                 title: gt`Remote link`,
                 description: gt`Enter a backend host and pairing code.`,
                 icon: <ChevronsLeftRightEllipsisIcon aria-hidden className="size-4" />,
               })}
-              {renderConnectionModeCard({
-                mode: "iroh",
-                title: gt`Iroh tunnel`,
-                description: gt`Paste the link from the other machine's Iroh tunnel. Any network, no T3 Connect.`,
-                icon: <WaypointsIcon aria-hidden className="size-4" />,
-              })}
+              {/* A browser cannot open iroh connections. */}
+              {desktopBridge?.resolveIroh
+                ? renderConnectionModeCard({
+                    mode: "iroh",
+                    title: gt`Iroh tunnel`,
+                    description: gt`Paste the link from the other machine's Iroh tunnel. Any network, no T3 Connect.`,
+                    icon: <WaypointsIcon aria-hidden className="size-4" />,
+                  })
+                : null}
               {desktopBridge
                 ? renderConnectionModeCard({
                     mode: "ssh",

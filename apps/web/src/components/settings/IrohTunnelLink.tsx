@@ -3,7 +3,7 @@ import {
   irohTunnelAddress,
   irohTunnelEnvironments,
 } from "@t3tools/client-runtime/access-settings";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   delegatableScopes,
@@ -15,6 +15,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { CheckIcon, CopyIcon, LinkIcon } from "lucide-react";
 import { useState } from "react";
@@ -22,7 +23,6 @@ import { msg, T, useGT, useMessages } from "gt-react";
 import { useCopyToClipboard, namedClipboardTarget } from "../../hooks/useCopyToClipboard";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { authEnvironment } from "~/state/auth";
-import { useManagedPolicy } from "~/state/managedPolicy";
 import { readEnvironmentScope, useEnvironmentSessionState } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
@@ -52,6 +52,16 @@ export function IrohTunnelLinks({
   ));
 }
 
+/** Its own component so the second tick runs only while a link is on screen. */
+function LinkExpiry(props: { readonly environmentId: EnvironmentId; readonly expiresAt: string }) {
+  const nowMs = toServerClock(props.environmentId, useNowSecond());
+  return (
+    <p className="mt-2 text-xs text-muted-foreground">
+      {formatExpiresInLabel(props.expiresAt, nowMs, useMessages())}
+    </p>
+  );
+}
+
 function IrohTunnelLink({
   entry,
   named,
@@ -62,7 +72,6 @@ function IrohTunnelLink({
   const gt = useGT();
   const m = useMessages();
   const { environmentId, label } = entry.environment;
-  const denial = managedCapabilityDenial(useManagedPolicy(environmentId), "remoteClients", m);
   const session = useEnvironmentSessionState(environmentId);
   const createPairingCredential = useAtomCommand(authEnvironment.createPairingCredential, {
     reportFailure: false,
@@ -72,12 +81,10 @@ function IrohTunnelLink({
     null,
   );
   const [minting, setMinting] = useState(false);
-  const nowMs = useNowSecond();
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     timeout: 1500,
     target: namedClipboardTarget("link"),
   });
-  if (denial !== undefined) return null;
 
   // A link is minted each time it is shown, so what is pasted has its whole lifetime left.
   const mint = async () => {
@@ -156,9 +163,7 @@ function IrohTunnelLink({
               </div>
             )}
             {link === null ? null : (
-              <p className="mt-2 text-xs text-muted-foreground">
-                {formatExpiresInLabel(link.expiresAt, nowMs, m)}
-              </p>
+              <LinkExpiry environmentId={environmentId} expiresAt={link.expiresAt} />
             )}
           </DialogPanel>
           <DialogFooter>

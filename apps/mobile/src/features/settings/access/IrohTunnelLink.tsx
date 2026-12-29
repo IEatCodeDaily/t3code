@@ -44,9 +44,7 @@ export function IrohTunnelLinks({
 }: {
   readonly settings: ReadonlyArray<AccessSettingsEnvironment>;
 }) {
-  const ready = irohTunnelEnvironments(settings).filter(
-    ({ environment }) => environment.canCreateLink,
-  );
+  const ready = irohTunnelEnvironments(settings);
   return ready.map((entry) => (
     <IrohTunnelLink key={entry.environment.environmentId} entry={entry} named={ready.length > 1} />
   ));

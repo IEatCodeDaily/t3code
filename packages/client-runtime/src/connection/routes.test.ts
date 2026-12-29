@@ -1,4 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { irohLocalHost } from "@t3tools/shared/irohUrl";
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
 import { mSource } from "gt-i18n";
@@ -21,6 +22,7 @@ import {
   entryWithRoutes,
   mergeLearnedRoutes,
   isDirectUploadConnection,
+  isNearbyAddress,
   routeHttpBaseUrl,
   routeKeepsItsHost,
   routesAfterRemoving,
@@ -124,10 +126,16 @@ describe("connection routes", () => {
         routeKind: "iroh",
       }),
     ).toBe("other");
+    // `t3 iroh connect` gives a browser this address, with no saved route to say it is iroh.
+    expect(direct(`http://${irohLocalHost(IROH_ID_A, 45678)}/`)).toBe(false);
     expect(isDirectUploadConnection(null)).toBe(false);
   });
 
   it("classifies, labels, and ranks iroh routes between tailnet/vpn and public", () => {
+    const inBrowser = `http://${irohLocalHost(IROH_ID_A, 45678)}/`;
+    expect(connectionRouteKind(direct("cli", inBrowser))).toBe("iroh");
+    expect(isNearbyAddress(inBrowser)).toBe(false);
+    expect(isNearbyAddress(`iroh://${IROH_ID_A}/`)).toBe(false);
     expect(connectionRouteKind(IROH)).toBe("iroh");
     expect(connectionRouteLabelText(IROH)).toBe("Iroh");
     const vpn = direct("vpn", "http://100.101.102.103:3773/");

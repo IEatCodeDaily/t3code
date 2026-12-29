@@ -5,7 +5,7 @@ import {
   isTailnetHost,
   normalizeHostname,
 } from "@t3tools/shared/hostClassification";
-import { formatIrohUrl, irohOrigin, parseIrohUrl } from "@t3tools/shared/irohUrl";
+import { formatIrohUrl, irohOrigin, isIrohLocalHost, parseIrohUrl } from "@t3tools/shared/irohUrl";
 import { parseUrl } from "@t3tools/shared/url";
 import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import * as Option from "effect/Option";
@@ -118,6 +118,8 @@ function routeHostname(route: ConnectionRoute): string | null {
 }
 
 export function directAddressKind(hostname: string, tailscale = false) {
+  // `t3 iroh connect` serves a browser from this machine, but the server is on another one.
+  if (isIrohLocalHost(hostname)) return "iroh";
   if (isLocalLoopbackHost(hostname)) return "loopback";
   if (tailscale || isTailnetHost(hostname)) return "tailnet";
   if (isSharedAddressSpaceHost(hostname)) return "vpn";
@@ -289,6 +291,8 @@ export function addressLabelText(
         : "Tailscale";
     case "vpn":
       return "VPN";
+    case "iroh":
+      return "Iroh";
     case "public":
       return (
         (httpBaseUrl === null ? null : (parseUrl(httpBaseUrl)?.hostname ?? null)) ??
@@ -303,8 +307,6 @@ export function connectionRouteLabelText(route: ConnectionRoute, resolve: M = mS
   switch (kind) {
     case "relay":
       return T3_CONNECT_NAME;
-    case "iroh":
-      return "Iroh";
     case "ssh": {
       const profile = Option.getOrNull(route.profile);
       return profile?._tag === "SshConnectionProfile"

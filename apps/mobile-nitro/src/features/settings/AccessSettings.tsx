@@ -19,7 +19,6 @@ import {
   createCloudLinkStateAtom,
   requireRelayClient,
 } from "@t3tools/client-runtime/cloud-link";
-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { environmentWriteFailure } from "@t3tools/client-runtime/environment-matrix";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
@@ -275,10 +274,6 @@ function IrohTunnelLinkRow(props: {
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const { entry, named } = props;
   const { environmentId, label } = entry.environment;
-  // The policy that keeps the switch off keeps its link away too.
-  if (managedCapabilityDenial(entry.config?.managedPolicy, "remoteClients", m) !== undefined) {
-    return null;
-  }
   return (
     <MatrixListRow
       leading={<Icon name="link" size={22} color={theme.icon} />}

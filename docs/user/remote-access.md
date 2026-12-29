@@ -67,13 +67,13 @@ Join both devices to a tailnet with [MagicDNS and HTTPS certificates](https://ta
 Iroh connects your devices without T3 Connect or a VPN, and with no limit on the number of machines. Traffic goes straight between the two devices when their networks allow it, and through a relay when they don't. It is off by default.
 
 1. On the host, turn on **Settings → Sharing & access → Iroh tunnel**, then choose **Show link** next to it and copy the link.
-2. On the other machine, open T3 Code, choose **Add environment**, and paste the link. A machine already added through T3 Connect switches to iroh on its own once both run a version with iroh; nothing to paste.
+2. On the other machine, open T3 Code, choose **Add environment → Iroh tunnel**, and paste the link. A machine already added through T3 Connect switches to iroh on its own once both run a version with iroh; nothing to paste.
 
 The link expires after a few minutes; choose **Show link** again for a new one. Without the settings page, `t3 pair` on the host prints the same link as **Iroh app link**. For a browser, run `t3 iroh connect <link>` on the computer you are using and open the address it prints. Keep that command running while you use it.
 
 The address alone only gets a device to the sign-in page; the link is what pairs it. The hosted web app and phone browsers cannot use iroh, so use T3 Connect there.
 
-Iroh's public relays are shared and rate limited. To use your own, list their HTTPS addresses in `irohRelayUrls` in the host's `settings.json`.
+Iroh's public relays are shared and rate limited. A relay sees both devices' IP addresses and how much traffic passes, but cannot read it. To use your own, list their HTTPS addresses in `irohRelayUrls` in the host's `settings.json`.
 
 ### Balance new threads across machines
 

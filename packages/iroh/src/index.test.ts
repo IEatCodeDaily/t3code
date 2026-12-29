@@ -5,7 +5,7 @@ import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodeStream from "node:stream";
 
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { forwardIroh, hostIroh, T3_IROH_ALPN } from "./index.ts";
 
@@ -165,4 +165,30 @@ it("frees a slot once the server hangs up, even if the peer never closes its sid
     }
   }
   expect(held).toHaveLength(300);
+});
+
+it("drops a peer that stays idle, but not one with a request open", async () => {
+  await using stack = new AsyncDisposableStack();
+  const accepted = Promise.withResolvers<NodeNet.Socket>();
+  const server = NodeNet.createServer((socket) => {
+    socket.on("error", () => {});
+    accepted.resolve(socket);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  stack.defer(() => void server.close());
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  stack.defer(() => void vi.useRealTimers());
+  const connection = await (await peerOf(stack, server))();
+  const stream = await connection.openBi();
+  await stream.send.writeAll(new Uint8Array([71]));
+  const socket = await accepted.promise;
+
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  socket.write("x");
+  expect(Buffer.from(await stream.recv.read(1)).toString()).toBe("x");
+
+  socket.end();
+  await vi.waitUntil(() => vi.getTimerCount() === 1);
+  await vi.advanceTimersByTimeAsync(60_000);
+  await connection.closed();
 });

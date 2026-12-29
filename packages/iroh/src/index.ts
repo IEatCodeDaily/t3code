@@ -16,6 +16,8 @@ const MAX_STREAMS_PER_CONNECTION = 64;
 const MAX_HOST_CONNECTIONS = 64;
 const MAX_HOST_STREAMS = 256;
 const DIAL_TIMEOUT_MS = 20_000;
+// A connection carrying nothing still holds a slot. Clients dial again on their next request.
+const IDLE_CONNECTION_MS = 60_000;
 
 export interface IrohEndpointOptions {
   /** 32 bytes. A host passes its saved key so its address survives restarts. */
@@ -138,22 +140,32 @@ export async function hostIroh(
     connection.setMaxConcurrentBiStreams(BigInt(MAX_STREAMS_PER_CONNECTION));
     // QUIC may already have granted a new peer more than that, so it is counted here too.
     let own = 0;
-    for (;;) {
-      const stream = await connection.acceptBi();
-      if (streams >= MAX_HOST_STREAMS || own >= MAX_STREAMS_PER_CONNECTION) {
-        void Promise.allSettled([stream.send.reset(0n), stream.recv.stop(0n)]);
-        continue;
+    const closeWhenIdle = () =>
+      // oxlint-disable-next-line effecttsgo/global-timers -- this package has no Effect runtime.
+      setTimeout(() => connection.close(0n, new Uint8Array()), IDLE_CONNECTION_MS);
+    let idle = closeWhenIdle();
+    try {
+      for (;;) {
+        const stream = await connection.acceptBi();
+        if (streams >= MAX_HOST_STREAMS || own >= MAX_STREAMS_PER_CONNECTION) {
+          void Promise.allSettled([stream.send.reset(0n), stream.recv.stop(0n)]);
+          continue;
+        }
+        streams += 1;
+        own += 1;
+        clearTimeout(idle);
+        const socket = NodeNet.connect({ ...options.target, allowHalfOpen: true, noDelay: true });
+        socket.on("error", ignoreSocketError);
+        // Not when `pipe` settles: iroh cannot stop a stream mid-read, so the peer decides when that is.
+        socket.once("close", () => {
+          streams -= 1;
+          own -= 1;
+          if (own === 0 && connection.closeReason() === null) idle = closeWhenIdle();
+        });
+        void pipe(socket, stream, { closeAfterUpload: true });
       }
-      streams += 1;
-      own += 1;
-      const socket = NodeNet.connect({ ...options.target, allowHalfOpen: true, noDelay: true });
-      socket.on("error", ignoreSocketError);
-      // Not when `pipe` settles: iroh cannot stop a stream mid-read, so the peer decides when that is.
-      socket.once("close", () => {
-        streams -= 1;
-        own -= 1;
-      });
-      void pipe(socket, stream, { closeAfterUpload: true });
+    } finally {
+      clearTimeout(idle);
     }
   };
 
