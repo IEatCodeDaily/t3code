@@ -55,6 +55,7 @@ export function AddEnvironmentScreen() {
   const [prefilledFrom, setPrefilledFrom] = useState(linkedPairingUrl);
   const [host, setHost] = useState(() => parsePairingUrl(linkedPairingUrl).host);
   const [code, setCode] = useState(() => parsePairingUrl(linkedPairingUrl).code);
+  const [link, setLink] = useState("");
   // Remounts the uncontrolled fields when a scan or a pasted link fills them.
   const [fieldsKey, setFieldsKey] = useState(0);
   const [connecting, setConnecting] = useState(false);
@@ -88,6 +89,14 @@ export function AddEnvironmentScreen() {
     const pairing = parsePairingUrl(value);
     if (pasted && pairing.code) fill(pairing);
     else setHost(value);
+    setError(null);
+  };
+
+  const onLinkChange = (value: string) => {
+    const pasted = value.length - link.length > 1;
+    const pairing = parsePairingUrl(value);
+    if (pasted && pairing.code) fill(pairing);
+    setLink(value);
     setError(null);
   };
 
@@ -305,6 +314,42 @@ export function AddEnvironmentScreen() {
                   "For machines on your local network or tailnet. The machine keeps its own provider credentials.",
                 ),
               )}
+          </Text>
+        </View>
+
+        <View key="iroh" layout={{ gap: 8 }}>
+          <Text
+            fontSize={14}
+            fontWeight="medium"
+            color={theme.secondary}
+            layout={{ paddingLeft: 16 }}
+          >
+            {m(msg("Or paste an Iroh tunnel link"))}
+          </Text>
+          <View
+            layout={{ overflow: "hidden", borderWidth: 1 }}
+            style={{
+              background: theme.groupedCard,
+              borderColor: theme.screenClear,
+              cornerRadius: 26,
+            }}
+          >
+            <FieldRow
+              key="iroh-link"
+              label={m(msg("Link"))}
+              placeholder={m(msg("Paste the iroh tunnel link"))}
+              defaultValue={link}
+              onChange={onLinkChange}
+            />
+          </View>
+          <Text
+            fontSize={14}
+            lineHeight={20}
+            color={theme.secondary}
+            numberOfLines={0}
+            layout={{ paddingLeft: 16, paddingRight: 16 }}
+          >
+            {m(msg("On the other machine: Settings → Sharing & access → Iroh tunnel → Show link."))}
           </Text>
         </View>
 

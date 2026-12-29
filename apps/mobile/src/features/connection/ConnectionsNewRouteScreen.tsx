@@ -326,6 +326,31 @@ function PairingForm({
             </Text>
           </View>
 
+          <View collapsable={false} className="gap-2">
+            <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
+              {gt`Or paste an Iroh tunnel link`}
+            </Text>
+            <View
+              collapsable={false}
+              className="overflow-hidden rounded-[26px] border-continuous border bg-grouped-card"
+            >
+              <PairingInputRow
+                label={gt`Link`}
+                keyboardType="url"
+                placeholder={gt`Paste the iroh tunnel link`}
+                value={hostInput}
+                onChangeText={handleHostChange}
+                returnKeyType="go"
+                onSubmitEditing={() => {
+                  if (!connectDisabled) void handleSubmit();
+                }}
+              />
+            </View>
+            <Text className="px-4 text-sm leading-normal text-foreground-muted">
+              {gt`On the other machine: Settings → Sharing & access → Iroh tunnel → Show link.`}
+            </Text>
+          </View>
+
           {account === "signed-in" ? <T3ConnectSection /> : null}
           {!signInFirst ? signIn : null}
         </View>
