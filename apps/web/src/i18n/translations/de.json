@@ -13411,5 +13411,9 @@
   "bb1270b2126e33f3": ["Auf ", ["count"], " Umgebungen"],
   "7411bdeb7cecff5d": ["Alle anderen Clients auf ", ["environment"], " abmelden?"],
   "a3ba97233cdeb61c": ["Alle anderen Clients auf ", ["count"], " Umgebungen abmelden?"],
-  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."]
+  "5effc6199cade99e": ["Verknüpfungen von anderen Rechnern funktionieren dann nicht mehr: ", ["machines"], "."],
+  "83e7fe6401f0176f": "Link",
+  "090a7024aba98433": "Paste the iroh tunnel link",
+  "e0bf3f2b2f958b76": "On the other machine: Settings → Sharing & access → Iroh tunnel → Show link.",
+  "687af3701c060c91": "Paste the link from the other machine's Iroh tunnel. Any network, no T3 Connect."
 }
