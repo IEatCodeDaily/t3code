@@ -5,6 +5,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { DesktopDiscoveredSshHost, DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
+import { parseIrohUrl } from "@t3tools/shared/irohUrl";
 import {
   RelayConnectionRegistration,
   RelayConnectionTarget,
@@ -121,6 +122,7 @@ export function AddEnvironmentDialog({
     return keys;
   })();
   const [savedBackendMode, setSavedBackendMode] = useState<SavedBackendMode>("remote");
+  const isIrohMode = savedBackendMode === "iroh";
   const [savedBackendHost, setSavedBackendHost] = useState(prefill?.host ?? "");
   const [savedBackendPairingCode, setSavedBackendPairingCode] = useState("");
   const [savedBackendSshHost, setSavedBackendSshHost] = useState("");
@@ -230,6 +232,12 @@ export function AddEnvironmentDialog({
     const session = savedBackendSessionRef.current;
     let remotePairingInput: ReturnType<typeof parseRemotePairingFields>;
     try {
+      // This card has one field, so it cannot ask for the missing code separately.
+      if (isIrohMode && (parseIrohUrl(savedBackendHost) === null || !savedBackendPairingCode)) {
+        throw new Error(
+          gt`That isn't a whole iroh tunnel link. Copy it again on the other machine.`,
+        );
+      }
       remotePairingInput = parseRemotePairingFields(
         {
           host: savedBackendHost,
@@ -428,7 +436,6 @@ export function AddEnvironmentDialog({
     );
   };
 
-  const isIrohMode = savedBackendMode === "iroh";
   const renderRemoteFields = () => (
     <div className="space-y-3">
       <div className={cn("grid gap-3", isIrohMode && "sm:grid-cols-1")}>

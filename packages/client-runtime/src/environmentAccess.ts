@@ -702,7 +702,12 @@ export function connectedPairingEndpoints(
         label: relay ? T3_CONNECT_NAME : addressLabelText(kind, httpBaseUrl, resolve),
         provider: { id: "connected", label: "connected", kind: "core", isAddon: false },
         httpBaseUrl,
-        reachability: kind === "tailnet" || kind === "vpn" ? "private-network" : kind,
+        reachability:
+          kind === "tailnet" || kind === "vpn"
+            ? "private-network"
+            : kind === "iroh"
+              ? "public"
+              : kind,
         ...(url.protocol === "https:" ? { hostedHttpsCompatibility: "compatible" as const } : {}),
         source: "server",
       }),

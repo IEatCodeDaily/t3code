@@ -7374,6 +7374,7 @@
   "ecf6d25bd856417f": "Environment connected",
   "3b10ff2dab001152": [["environment"], " can now be reached over SSH ", ["host"], "."],
   "21dd63edce4ce9e5": [["host"], " is ready over an SSH-managed tunnel."],
+  "d2d5849a984d7c68": "That isn't a whole iroh tunnel link. Copy it again on the other machine.",
   "1ccb63be368ad475": [["environment"], " now has another way to connect."],
   "83e7fe6401f0176f": "Link",
   "090a7024aba98433": "Paste the iroh tunnel link",
