@@ -31,8 +31,8 @@ export const irohOrigin = (address: IrohAddress): string => `iroh://${address.en
 
 /**
  * The local address of a forward to one machine. Cookies ignore ports, so on 127.0.0.1 the other
- * machine would receive this computer's own T3 Code sign-in. Chromium, Firefox and Safari resolve
- * every `*.localhost` name to loopback; Node may not.
+ * machine would receive this computer's own T3 Code sign-in. Chromium and Firefox resolve every
+ * `*.localhost` name to loopback; Node may not, nor may Safari on older macOS.
  */
 export const irohLocalHost = (endpointId: string, port: number): string =>
   `${endpointId.slice(0, 16)}.localhost:${port}`;

@@ -1,5 +1,6 @@
 import { PortSchema } from "@t3tools/contracts/baseSchemas";
 import type { forwardIroh, IrohForward } from "@t3tools/iroh";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { type IrohAddress, irohLocalHost, parseIrohUrl } from "@t3tools/shared/irohUrl";
 import { getPairingTokenFromUrl, readPairingAppLink } from "@t3tools/shared/remote";
 import { parseUrl } from "@t3tools/shared/url";
@@ -97,10 +98,12 @@ export const startIrohForward = Effect.fn("iroh.startForward")(function* (input:
       `Port ${usual} is not available, so this run uses ${forward.port}. Your browser may ask you to pair again.`,
     );
   }
+  const onMac = (yield* HostProcess.Platform) === "darwin";
   yield* Console.log(
     [
       `Connected to ${probed.descriptor.label}.`,
       `Open ${input.token === null ? baseUrl : buildPairingUrl(baseUrl, input.token)}`,
+      ...(onMac ? ["If Safari cannot find this address, use another browser."] : []),
       "Keep this running while you use it. Press Ctrl+C to stop.",
     ].join("\n"),
   );
@@ -119,7 +122,7 @@ export const watchIrohPath = Effect.fn("iroh.watchPath")(function* (
       reported = kind;
       yield* Console.log(
         kind === undefined
-          ? "Connection lost. It reconnects when your browser tries again."
+          ? "Not connected. It reconnects when your browser tries again."
           : kind === "direct"
             ? "Connected directly."
             : "Connected through a relay, which is slower.",

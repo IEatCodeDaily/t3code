@@ -114,7 +114,7 @@ describe("t3 iroh connect", () => {
       yield* Fiber.interrupt(watching);
       assert.deepEqual(yield* TestConsole.logLines, [
         "Connected directly.",
-        "Connection lost. It reconnects when your browser tries again.",
+        "Not connected. It reconnects when your browser tries again.",
         "Connected directly.",
       ]);
     }).pipe(Effect.scoped, Effect.provide(TestConsole.layer)),
